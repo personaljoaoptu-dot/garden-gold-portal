@@ -1,0 +1,594 @@
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { useData } from '../../context/DataContext';
+import { formatCompetenceLabel, formatDateTime } from '../../utils/dateUtils';
+import confetti from 'canvas-confetti';
+import {
+  CalendarCheck,
+  CheckCircle2,
+  UserPlus,
+  Trash2,
+  Edit2,
+  X,
+  Clock,
+  Sparkles,
+  Search,
+  Check,
+  AlertCircle,
+  Gift,
+  Trophy,
+  Award,
+  Lock,
+  HelpCircle
+} from 'lucide-react';
+import { parseBenefitsRules } from '../../utils/benefitsUtils';
+
+export const PersonalUnifiedView: React.FC = () => {
+  const { user } = useAuth();
+  const {
+    students,
+    settings,
+    getCurrentRegistration,
+    getRegistrationStudents,
+    confirmRegistration,
+    addStudent,
+    updateStudent,
+    deleteStudent
+  } = useData();
+
+  const currentRegistration = getCurrentRegistration();
+  const isConfirmed = currentRegistration?.status === 'confirmed';
+  const verifiedCount = students.filter(s => s.is_verified).length;
+
+  const isBenefitsActive = settings.benefits_enabled !== false;
+  const isMysteryMode = settings.benefits_mystery_mode !== false;
+  const benefitsRules = parseBenefitsRules(settings.benefits_rules);
+  const activeStudentCount = isConfirmed
+    ? (currentRegistration?.student_count || students.length)
+    : students.length;
+
+  // Alunos selecionados para o mês
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [newName, setNewName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Edição de Aluno
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+
+  const startEdit = (student: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingId(student.id);
+    setEditName(student.full_name);
+    setEditPhone(student.phone || '');
+  };
+
+  const handleSaveEdit = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!editName.trim()) return;
+    await updateStudent(id, editName.trim(), editPhone.trim());
+    setEditingId(null);
+  };
+
+  const handleCancelEdit = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingId(null);
+  };
+
+  // Inicializa a seleção
+  useEffect(() => {
+    if (isConfirmed && currentRegistration) {
+      const items = getRegistrationStudents(currentRegistration.id);
+      setSelectedStudentIds(items.map(i => i.student_id || i.id));
+    } else {
+      setSelectedStudentIds(students.map(s => s.id));
+    }
+  }, [isConfirmed, currentRegistration?.id, students.length]);
+
+  const toggleStudent = (id: string) => {
+    setSelectedStudentIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleQuickAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    if (!newName.trim()) return;
+
+    const res = await addStudent(newName, newPhone);
+    if (res.success && res.student) {
+      // Já inclui automaticamente o novo aluno na lista do mês atual
+      setSelectedStudentIds(prev => [res.student!.id, ...prev]);
+      setNewName('');
+      setNewPhone('');
+      setSaveMessage(`Aluno "${res.student.full_name}" adicionado e marcado para o mês!`);
+      setTimeout(() => setSaveMessage(null), 3000);
+    } else {
+      setErrorMessage(res.error || 'Erro ao adicionar aluno.');
+    }
+  };
+
+  const handleSaveMonth = async () => {
+    setSubmitting(true);
+    setErrorMessage(null);
+
+    const res = await confirmRegistration(
+      settings.active_competence,
+      selectedStudentIds
+    );
+
+    setSubmitting(false);
+
+    if (res.success) {
+      confetti({
+        particleCount: 70,
+        spread: 60,
+        origin: { y: 0.6 }
+      });
+      setSaveMessage(`Relação de ${formatCompetenceLabel(settings.active_competence)} salva com sucesso!`);
+      setTimeout(() => setSaveMessage(null), 4000);
+    } else {
+      setErrorMessage(res.error || 'Erro ao salvar relação mensal.');
+    }
+  };
+
+  const handleDelete = async (id: string, name: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (window.confirm(`Deseja remover o aluno "${name}" do seu cadastro?`)) {
+      await deleteStudent(id);
+      setSelectedStudentIds(prev => prev.filter(x => x !== id));
+    }
+  };
+
+  // Filtragem rápida
+  const filteredStudents = students.filter(s =>
+    s.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (s.phone && s.phone.includes(searchTerm))
+  );
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-5 animate-in fade-in duration-200">
+      {/* Topo Direto e Objetivo */}
+      <div className="p-5 sm:p-6 rounded-3xl bg-white border border-gray-100 shadow-card">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-garden-dark">
+                Olá, {user?.full_name}!
+              </h1>
+            </div>
+            <p className="text-xs text-gray-500 mt-0.5">
+              CREF: <strong className="text-gold-700">{user?.cref}</strong> • Garden Gold Academia
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {students.length > 0 && (
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold ${
+                verifiedCount === students.length
+                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                  : 'bg-gold-50 text-gold-800 border border-gold-200'
+              }`}>
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Academia: {verifiedCount} de {students.length} confirmados</span>
+              </span>
+            )}
+
+            <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold ${
+              isConfirmed
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : 'bg-amber-50 text-amber-800 border border-amber-200'
+            }`}>
+              {isConfirmed ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Mês Confirmado ({selectedStudentIds.length} alunos)</span>
+                </>
+              ) : (
+                <>
+                  <Clock className="w-4 h-4 text-amber-600" />
+                  <span>Pendente de Confirmação</span>
+                </>
+              )}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600">
+          <span>
+            Competência Atual: <strong className="text-garden-dark font-bold">{formatCompetenceLabel(settings.active_competence)}</strong>
+          </span>
+          {currentRegistration?.confirmed_at && (
+            <span className="text-[11px] text-gray-400">
+              Última confirmação: {formatDateTime(currentRegistration.confirmed_at)}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Programa de Benefícios & Metas (Ocultado quando desativado pelo administrador) */}
+      {isBenefitsActive && (
+        <div className="p-5 sm:p-6 rounded-3xl bg-linear-to-r from-amber-50/70 via-white to-gold-50/50 border border-amber-200/90 shadow-card space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-amber-200/50 pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold shadow-2xs">
+                <Gift className="w-5 h-5 text-amber-700" />
+              </div>
+              <div>
+                <h2 className="text-sm sm:text-base font-extrabold text-gray-900">
+                  {settings.benefits_title || 'Programa de Benefícios & Metas'}
+                </h2>
+                <p className="text-[11px] text-gray-500">
+                  Reconhecimento oficial da Garden Gold para personal trainers parceiros
+                </p>
+              </div>
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100/80 text-amber-900 border border-amber-300 text-xs font-extrabold">
+              <Trophy className="w-3.5 h-3.5 text-amber-700" />
+              <span>{activeStudentCount} alunos no mês</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {(() => {
+              const sorted = [...benefitsRules].sort((a, b) => Number(a.min_students) - Number(b.min_students));
+              let foundFirstUnachieved = false;
+
+              return sorted.map((tier, idx) => {
+                const isUnlocked = activeStudentCount >= tier.min_students;
+                const remaining = Math.max(0, tier.min_students - activeStudentCount);
+                const progressPercent = Math.min(100, Math.round((activeStudentCount / tier.min_students) * 100));
+
+                let isNext = false;
+                let isMysterious = false;
+
+                if (!isUnlocked) {
+                  if (!foundFirstUnachieved) {
+                    foundFirstUnachieved = true;
+                    isNext = true;
+                  } else if (isMysteryMode) {
+                    isMysterious = true;
+                  }
+                }
+
+                if (isMysterious) {
+                  return (
+                    <div
+                      key={tier.id || idx}
+                      className="p-3.5 rounded-2xl border-2 border-dashed border-purple-200 bg-gradient-to-b from-purple-50/70 via-purple-50/30 to-white relative overflow-hidden flex flex-col justify-between shadow-2xs group"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between text-xs mb-2">
+                          <span className="font-extrabold text-purple-900 text-[11px] flex items-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 text-purple-600" />
+                            <span>A partir de {tier.min_students} alunos</span>
+                          </span>
+                          <span className="text-[10px] font-black text-purple-800 bg-purple-100 border border-purple-300 px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-2xs">
+                            <span>🔒 Prêmio Secreto</span>
+                          </span>
+                        </div>
+
+                        {/* Conteúdo Oculto com Tarja Misteriosa */}
+                        <div className="py-1.5 space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-extrabold text-xs text-purple-950 flex items-center gap-1.5">
+                              <span>🎁 Recompensa Confidencial</span>
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-purple-200/80 text-[9px] font-mono font-bold text-purple-800">
+                              RESTRITO
+                            </span>
+                          </div>
+                          
+                          {/* Silhueta borrada fictícia (impossível de decifrar o prêmio real) */}
+                          <div className="space-y-1.5 select-none pointer-events-none py-1">
+                            <div className="h-3.5 w-4/5 bg-purple-300/50 rounded-md blur-[3px]" />
+                            <div className="h-2.5 w-3/5 bg-purple-200/60 rounded-md blur-[2px]" />
+                          </div>
+
+                          <p className="text-[11px] text-purple-700/80 font-medium">
+                            O que é este prêmio? Atingindo a meta anterior, ele será revelado para você!
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-2.5 pt-2 border-t border-purple-100/80 flex items-center justify-between text-[10px] text-purple-800 font-bold">
+                        <span className="flex items-center gap-1">
+                          <HelpCircle className="w-3.5 h-3.5 text-purple-500" />
+                          <span>Desbloqueie a meta anterior para abrir</span>
+                        </span>
+                        <span className="text-purple-400 font-mono font-black text-xs">???</span>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={tier.id || idx}
+                    className={`p-3.5 rounded-2xl border transition-all ${
+                      isUnlocked
+                        ? 'bg-linear-to-b from-emerald-50/80 to-white border-emerald-300 shadow-2xs'
+                        : isNext
+                        ? 'bg-linear-to-b from-amber-50/70 to-white border-amber-300 shadow-2xs'
+                        : 'bg-white/80 border-gray-200/80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="font-extrabold text-gray-700 text-[11px]">
+                        A partir de {tier.min_students} alunos
+                      </span>
+                      {isUnlocked ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Conquistado!</span>
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">
+                          {isNext ? 'Próxima Meta • ' : ''}Faltam {remaining} aluno(s)
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="font-extrabold text-xs text-gray-900 leading-tight">
+                      {tier.reward}
+                    </p>
+                    {tier.description && (
+                      <p className="text-[11px] text-gray-500 mt-0.5">
+                        {tier.description}
+                      </p>
+                    )}
+
+                    {!isUnlocked && (
+                      <div className="mt-2.5 space-y-1">
+                        <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className="bg-amber-500 h-1.5 rounded-full transition-all duration-500"
+                            style={{ width: `${progressPercent}%` }}
+                          />
+                        </div>
+                        <div className="flex justify-between text-[9px] text-gray-400 font-medium">
+                          <span>{activeStudentCount} alunos</span>
+                          <span>Meta: {tier.min_students}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              });
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* Mensagens de Sucesso ou Erro */}
+      {saveMessage && (
+        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2 animate-in fade-in">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{saveMessage}</span>
+        </div>
+      )}
+
+      {errorMessage && (
+        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
+
+      {/* Formulário Rápido de Novo Aluno */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-white border border-gray-100 shadow-card">
+        <span className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2 block">
+          Fechou com um novo aluno? Adicione direto aqui:
+        </span>
+        <form onSubmit={handleQuickAdd} className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            placeholder="Nome completo do novo aluno..."
+            value={newName}
+            onChange={e => setNewName(e.target.value)}
+            className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-gold-500 font-medium"
+            required
+          />
+          <input
+            type="tel"
+            placeholder="Telefone (opcional)"
+            value={newPhone}
+            onChange={e => setNewPhone(e.target.value)}
+            className="w-full sm:w-44 px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-gold-500 font-medium"
+          />
+          <button
+            type="submit"
+            className="px-5 py-2.5 rounded-xl gold-gradient text-garden-black text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-gold-sm hover:brightness-105 active:scale-95 transition cursor-pointer shrink-0"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>Adicionar</span>
+          </button>
+        </form>
+      </div>
+
+      {/* Lista de Alunos do Mês */}
+      <div className="p-4 sm:p-6 rounded-3xl bg-white border border-gray-100 shadow-card space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-garden-dark">
+              Seus Alunos em {formatCompetenceLabel(settings.active_competence)}
+            </h2>
+            <p className="text-[11px] text-gray-400">
+              Marque quem treina neste mês. Desmarque quem parou.
+            </p>
+          </div>
+
+          {students.length > 4 && (
+            <div className="relative w-full sm:w-56">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Filtrar aluno..."
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-gray-200 text-xs outline-none focus:ring-1 focus:ring-gold-500"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Linhas de Alunos */}
+        <div className="divide-y divide-gray-100">
+          {students.length === 0 ? (
+            <div className="text-center py-8 text-xs text-gray-400">
+              Você ainda não adicionou nenhum aluno. Digite o nome no campo acima para começar!
+            </div>
+          ) : (
+            filteredStudents.map(student => {
+              const isSelected = selectedStudentIds.includes(student.id);
+              const isEditing = editingId === student.id;
+
+              return (
+                <div
+                  key={student.id}
+                  onClick={() => !isEditing && toggleStudent(student.id)}
+                  className={`py-3 px-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all ${
+                    isEditing
+                      ? 'bg-gold-50/80 border border-gold-300'
+                      : isSelected
+                      ? 'bg-gold-50/40 hover:bg-gold-50/70 cursor-pointer'
+                      : 'hover:bg-gray-50 opacity-60 cursor-pointer'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 flex-1">
+                    {!isEditing && (
+                      <div className={`w-5 h-5 rounded-lg border flex items-center justify-center transition-colors shrink-0 ${
+                        isSelected
+                          ? 'bg-gold-500 border-gold-600 text-garden-black'
+                          : 'border-gray-300 bg-white'
+                      }`}>
+                        {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </div>
+                    )}
+
+                    {isEditing ? (
+                      <div className="flex flex-col sm:flex-row gap-2 flex-1 animate-in fade-in">
+                        <input
+                          type="text"
+                          value={editName}
+                          onChange={e => setEditName(e.target.value)}
+                          placeholder="Nome do aluno"
+                          onClick={e => e.stopPropagation()}
+                          className="flex-1 px-3 py-1.5 rounded-lg border border-gold-400 bg-white text-xs sm:text-sm font-bold outline-none focus:ring-2 focus:ring-gold-500"
+                          autoFocus
+                        />
+                        <input
+                          type="tel"
+                          value={editPhone}
+                          onChange={e => setEditPhone(e.target.value)}
+                          placeholder="Telefone (opcional)"
+                          onClick={e => e.stopPropagation()}
+                          className="w-full sm:w-36 px-3 py-1.5 rounded-lg border border-gold-400 bg-white text-xs sm:text-sm outline-none focus:ring-2 focus:ring-gold-500"
+                        />
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={e => handleSaveEdit(student.id, e)}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-2xs"
+                          >
+                            <Check className="w-3.5 h-3.5 stroke-[3]" />
+                            <span>Salvar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleCancelEdit}
+                            className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-200"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <p className={`text-xs sm:text-sm font-bold ${isSelected ? 'text-gray-900' : 'text-gray-400 line-through'}`}>
+                          {student.full_name}
+                        </p>
+                        {student.phone && <p className="text-[11px] text-gray-400">{student.phone}</p>}
+                      </div>
+                    )}
+                  </div>
+
+                  {!isEditing && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {/* Selo de Confirmação da Academia */}
+                      {student.is_verified ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                          <span>Confirmado pela Academia</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/80">
+                          <Clock className="w-3 h-3 text-amber-500" />
+                          <span>Em Análise pela Academia</span>
+                        </span>
+                      )}
+
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                        isSelected
+                          ? 'bg-gold-100 text-gold-900 border border-gold-300'
+                          : 'bg-gray-100 text-gray-500'
+                      }`}>
+                        {isSelected ? 'Atendido no Mês' : 'Não Atendido'}
+                      </span>
+
+                      <button
+                        onClick={e => startEdit(student, e)}
+                        title="Editar nome ou telefone do aluno"
+                        className="p-1.5 text-gray-400 hover:text-gold-600 rounded-lg transition cursor-pointer"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        onClick={e => handleDelete(student.id, student.full_name, e)}
+                        title="Remover definitivamente do meu cadastro"
+                        className="p-1.5 text-gray-300 hover:text-rose-600 rounded-lg transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Rodapé de Ação Rápida */}
+        <div className="pt-4 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-gray-600">
+            Total selecionado para o mês:{' '}
+            <strong className="text-garden-dark text-sm font-extrabold">{selectedStudentIds.length}</strong> aluno(s).
+          </div>
+
+          <button
+            onClick={handleSaveMonth}
+            disabled={submitting}
+            className="w-full sm:w-auto px-7 py-3 rounded-xl gold-gradient text-garden-black text-xs sm:text-sm font-extrabold shadow-gold-sm hover:brightness-105 active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <CalendarCheck className="w-4 h-4" />
+            <span>
+              {submitting
+                ? 'Salvando...'
+                : isConfirmed
+                ? 'Salvar Atualização do Mês'
+                : 'Confirmar Relação do Mês'}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

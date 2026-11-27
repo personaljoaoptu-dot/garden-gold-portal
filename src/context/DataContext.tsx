@@ -1,0 +1,300 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import {
+  Student,
+  MonthlyRegistration,
+  MonthlyRegistrationStudent,
+  SystemSettings,
+  PersonalTrainerSummary,
+  Profile
+} from '../types';
+import { useAuth } from './AuthContext';
+import { api } from '../lib/api';
+
+interface DataContextType {
+  students: Student[];
+  registrations: MonthlyRegistration[];
+  settings: SystemSettings;
+  loading: boolean;
+  addStudent: (fullName: string, phone?: string, notes?: string) => Promise<{ success: boolean; student?: Student; error?: string }>;
+  updateStudent: (id: string, fullName: string, phone?: string, notes?: string) => Promise<boolean>;
+  deleteStudent: (id: string) => Promise<boolean>;
+  getCurrentRegistration: (competence?: string) => MonthlyRegistration | null;
+  getHistoricalRegistrations: (personalId?: string) => MonthlyRegistration[];
+  getRegistrationStudents: (registrationId: string) => MonthlyRegistrationStudent[];
+  confirmRegistration: (competence: string, studentIds: string[], notes?: string) => Promise<{ success: boolean; error?: string }>;
+  updatePaymentStatus: (registrationId: string, status: 'pending' | 'paid') => Promise<boolean>;
+  toggleStudentVerification: (studentId: string, isVerified: boolean) => Promise<boolean>;
+  verifyAllPersonalStudents: (personalId: string) => Promise<boolean>;
+  updatePersonalProfile: (id: string, data: { phone?: string; email?: string }) => Promise<boolean>;
+  personalsSummaries: PersonalTrainerSummary[];
+  updateSettings: (newSettings: Partial<SystemSettings>) => Promise<boolean>;
+  refreshData: () => Promise<void>;
+  getAllStudentsForExport: (competence: string) => {
+    personal_name: string;
+    personal_cref: string;
+    personal_phone?: string;
+    student_count: number;
+    status: string;
+    confirmed_at: string;
+    students_list: string;
+  }[];
+}
+
+const DataContext = createContext<DataContextType | undefined>(undefined);
+
+export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
+  const [students, setStudents] = useState<Student[]>([]);
+  const [registrations, setRegistrations] = useState<MonthlyRegistration[]>([]);
+  const [registrationStudents, setRegistrationStudents] = useState<MonthlyRegistrationStudent[]>([]);
+  const [settings, setSettings] = useState<SystemSettings>({
+    id: 'sys-001',
+    active_competence: '2026-11',
+    submission_start_day: 1,
+    submission_end_day: 10,
+    is_period_open: true,
+    academy_name: 'Garden Gold Academia',
+    contact_email: 'contato@gardengold.com.br',
+    whatsapp_reminder_template: 'Olá {nome}! Passando para lembrar da atualização da sua lista de alunos de {competencia} no Portal da {academia}. O prazo limite é até o dia {dia_limite}. Qualquer dúvida, conte conosco!',
+    email_reminder_subject: '[Garden Gold Academia] Lembrete: Atualização da relação de alunos ({competencia})',
+    email_reminder_template: 'Olá {nome}!\n\nPassando para lembrar que o prazo para atualização da sua lista de alunos atendidos referente a {competencia} na {academia} encerra no dia {dia_limite}.\n\nPara atualizar ou confirmar seus alunos, acesse o portal:\n{link_portal}\n\nQualquer dúvida, conte com a coordenação.\n\nAtenciosamente,\nCoordenação • {academia}',
+    benefits_enabled: true,
+    benefits_title: 'Programa de Benefícios & Metas',
+    benefits_rules: '',
+    benefits_mystery_mode: true,
+    updated_at: new Date().toISOString()
+  });
+  const [allProfiles, setAllProfiles] = useState<Profile[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  const refreshData = async () => {
+    setLoading(true);
+    try {
+      const [fetchedSettings, fetchedProfiles, fetchedStudents, fetchedRegs, fetchedRegStudents] = await Promise.all([
+        api.getSettings(),
+        api.getProfiles(),
+        api.getStudents(user && user.role !== 'admin' ? user.id : undefined),
+        api.getRegistrations(user && user.role !== 'admin' ? user.id : undefined),
+        api.getRegistrationStudents()
+      ]);
+
+      setSettings(fetchedSettings);
+      setAllProfiles(fetchedProfiles);
+      setStudents(fetchedStudents);
+      setRegistrations(fetchedRegs);
+      setRegistrationStudents(fetchedRegStudents);
+    } catch (err) {
+      console.error('Erro ao sincronizar dados:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    refreshData();
+  }, [user]);
+
+  const addStudent = async (
+    fullName: string,
+    phone?: string,
+    notes?: string
+  ): Promise<{ success: boolean; student?: Student; error?: string }> => {
+    if (!user) return { success: false, error: 'Usuário não autenticado.' };
+    const res = await api.addStudent(user.id, fullName, phone, notes);
+    if (res.success && res.student) {
+      setStudents(prev => [res.student!, ...prev]);
+    }
+    return res;
+  };
+
+  const updateStudent = async (
+    id: string,
+    fullName: string,
+    phone?: string,
+    notes?: string
+  ): Promise<boolean> => {
+    const ok = await api.updateStudent(id, fullName, phone, notes);
+    if (ok) {
+      setStudents(prev => prev.map(s => s.id === id ? { ...s, full_name: fullName, phone, notes } : s));
+    }
+    return ok;
+  };
+
+  const deleteStudent = async (id: string): Promise<boolean> => {
+    const ok = await api.deleteStudent(id);
+    if (ok) {
+      setStudents(prev => prev.filter(s => s.id !== id));
+    }
+    return ok;
+  };
+
+  const toggleStudentVerification = async (studentId: string, isVerified: boolean): Promise<boolean> => {
+    const ok = await api.toggleStudentVerification(studentId, isVerified);
+    if (ok) {
+      setStudents(prev =>
+        prev.map(s => s.id === studentId ? { ...s, is_verified: isVerified, verified_at: isVerified ? new Date().toISOString() : undefined } : s)
+      );
+    }
+    return ok;
+  };
+
+  const verifyAllPersonalStudents = async (personalId: string): Promise<boolean> => {
+    const ok = await api.verifyAllPersonalStudents(personalId);
+    if (ok) {
+      setStudents(prev =>
+        prev.map(s => s.personal_id === personalId ? { ...s, is_verified: true, verified_at: new Date().toISOString() } : s)
+      );
+    }
+    return ok;
+  };
+
+  const getCurrentRegistration = (comp?: string): MonthlyRegistration | null => {
+    if (!user) return null;
+    const targetComp = comp || settings.active_competence;
+    return registrations.find(r => r.personal_id === user.id && r.reference_month === targetComp) || null;
+  };
+
+  const getHistoricalRegistrations = (personalId?: string): MonthlyRegistration[] => {
+    const targetId = personalId || user?.id;
+    if (!targetId) return [];
+    return registrations
+      .filter(r => r.personal_id === targetId)
+      .sort((a, b) => b.reference_month.localeCompare(a.reference_month));
+  };
+
+  const getRegistrationStudents = (registrationId: string): MonthlyRegistrationStudent[] => {
+    return registrationStudents.filter(rs => rs.registration_id === registrationId);
+  };
+
+  const confirmRegistration = async (
+    competence: string,
+    studentIds: string[],
+    notes?: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!user) return { success: false, error: 'Personal não autenticado.' };
+    const res = await api.confirmRegistration(user.id, competence, studentIds, notes);
+    if (res.success) {
+      await refreshData();
+    }
+    return res;
+  };
+
+  const updatePaymentStatus = async (registrationId: string, status: 'pending' | 'paid'): Promise<boolean> => {
+    const ok = await api.updatePaymentStatus(registrationId, status);
+    if (ok) {
+      setRegistrations(prev =>
+        prev.map(r => (r.id === registrationId ? { ...r, payment_status: status } : r))
+      );
+    }
+    return ok;
+  };
+
+  const updateSettings = async (newSettings: Partial<SystemSettings>): Promise<boolean> => {
+    const ok = await api.updateSettings(newSettings);
+    if (ok) {
+      setSettings(prev => ({ ...prev, ...newSettings }));
+    }
+    return ok;
+  };
+
+  const updatePersonalProfile = async (id: string, data: { phone?: string; email?: string }): Promise<boolean> => {
+    const ok = await api.updateProfile(id, data);
+    if (ok) {
+      setAllProfiles(prev =>
+        prev.map(p => (p.id === id ? { ...p, ...data } : p))
+      );
+    }
+    return ok;
+  };
+
+  const personalsSummaries: PersonalTrainerSummary[] = allProfiles
+    .filter(p => p.role === 'personal')
+    .map(p => {
+      const reg = registrations.find(
+        r => r.personal_id === p.id && r.reference_month === settings.active_competence
+      );
+      const history = registrations.filter(r => r.personal_id === p.id);
+      
+      let status: 'confirmed' | 'pending' | 'draft' = 'pending';
+      let studentCount = 0;
+      if (reg) {
+        status = reg.status === 'confirmed' ? 'confirmed' : 'draft';
+        studentCount = reg.student_count;
+      } else {
+        const pStudents = students.filter(s => s.personal_id === p.id);
+        studentCount = pStudents.length;
+      }
+
+      return {
+        profile: p,
+        current_month_status: status,
+        current_month_count: studentCount,
+        last_updated: reg?.confirmed_at || reg?.updated_at || p.updated_at,
+        history_count: history.length,
+        registration_id: reg?.id
+      };
+    });
+
+  const getAllStudentsForExport = (competence: string) => {
+    const personals = allProfiles.filter(p => p.role === 'personal');
+    return personals.map(p => {
+      const reg = registrations.find(r => r.personal_id === p.id && r.reference_month === competence);
+      let studentNames = '';
+      let count = 0;
+
+      if (reg) {
+        count = reg.student_count;
+        const items = registrationStudents.filter(rs => rs.registration_id === reg.id);
+        studentNames = items.map(i => i.student_name_snapshot).join(', ');
+      } else {
+        const pStudents = students.filter(s => s.personal_id === p.id);
+        count = pStudents.length;
+        studentNames = pStudents.map(s => s.full_name).join(', ');
+      }
+
+      return {
+        personal_name: p.full_name,
+        personal_cref: p.cref,
+        personal_phone: p.phone || '',
+        student_count: count,
+        status: reg?.status === 'confirmed' ? 'confirmed' : 'pending',
+        confirmed_at: reg?.confirmed_at ? new Date(reg.confirmed_at).toLocaleDateString('pt-BR') : 'Pendente',
+        students_list: studentNames
+      };
+    });
+  };
+
+  return (
+    <DataContext.Provider
+      value={{
+        students,
+        registrations,
+        settings,
+        loading,
+        addStudent,
+        updateStudent,
+        deleteStudent,
+        getCurrentRegistration,
+        getHistoricalRegistrations,
+        getRegistrationStudents,
+        confirmRegistration,
+        updatePaymentStatus,
+        toggleStudentVerification,
+        verifyAllPersonalStudents,
+        updatePersonalProfile,
+        personalsSummaries,
+        updateSettings,
+        refreshData,
+        getAllStudentsForExport
+      }}
+    >
+      {children}
+    </DataContext.Provider>
+  );
+};
+
+export const useData = () => {
+  const context = useContext(DataContext);
+  if (!context) throw new Error('useData deve ser utilizado dentro de DataProvider');
+  return context;
+};
