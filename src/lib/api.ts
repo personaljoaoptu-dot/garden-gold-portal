@@ -1,5 +1,6 @@
 import { Profile, Student, MonthlyRegistration, MonthlyRegistrationStudent, SystemSettings } from '../types';
 import { MockStorageDatabase } from './mockDatabase';
+import { supabase, isSupabaseConfigured } from './supabase';
 
 const API_BASE = '/api';
 
@@ -28,6 +29,26 @@ async function fetchWithFallback<T>(url: string, options?: RequestInit, fallback
 
 export const api = {
   async login(cref: string, password: string): Promise<{ success: boolean; profile?: Profile; error?: string }> {
+    if (isSupabaseConfigured && supabase) {
+      const cleanCref = cref.trim().toUpperCase();
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .ilike('cref', cleanCref)
+        .maybeSingle();
+
+      if (error || !data) {
+        return { success: false, error: 'CREF não encontrado no sistema.' };
+      }
+      if (data.password_hash !== password) {
+        return { success: false, error: 'Senha incorreta para o CREF informado.' };
+      }
+      if (!data.is_active) {
+        return { success: false, error: 'Este acesso está inativo na academia.' };
+      }
+      return { success: true, profile: data as Profile };
+    }
+
     try {
       const res = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
@@ -40,7 +61,6 @@ export const api = {
       }
       return { success: false, error: data.error || 'Credenciais inválidas.' };
     } catch {
-      // Fallback local se a API não estiver respondendo
       const profiles = MockStorageDatabase.getProfiles();
       const cleanCref = cref.trim().toUpperCase();
       const found = profiles.find(p => p.cref.toUpperCase() === cleanCref);
@@ -53,6 +73,42 @@ export const api = {
   },
 
   async register(fullName: string, cref: string, password: string, phone?: string, email?: string): Promise<{ success: boolean; profile?: Profile; error?: string }> {
+    if (isSupabaseConfigured && supabase) {
+      const cleanCref = cref.trim().toUpperCase();
+      const { data: existing } = await supabase
+        .from('profiles')
+        .select('id')
+        .ilike('cref', cleanCref)
+        .maybeSingle();
+
+      if (existing) {
+        return { success: false, error: 'Este número de CREF já está cadastrado no sistema.' };
+      }
+
+      const id = `user-personal-${Date.now()}`;
+      const newProfile = {
+        id,
+        full_name: fullName.trim(),
+        cref: cleanCref,
+        role: 'personal',
+        phone: phone?.trim() || null,
+        email: email?.trim().toLowerCase() || null,
+        password_hash: password,
+        is_active: true
+      };
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .insert(newProfile)
+        .select()
+        .single();
+
+      if (error) {
+        return { success: false, error: 'Erro ao cadastrar personal no Supabase.' };
+      }
+      return { success: true, profile: data as Profile };
+    }
+
     try {
       const res = await fetch(`${API_BASE}/auth/register`, {
         method: 'POST',
@@ -102,10 +158,21 @@ export const api = {
   },
 
   async getProfiles(): Promise<Profile[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data } = await supabase.from('profiles').select('*').order('full_name');
+      if (data) return data as Profile[];
+    }
     return fetchWithFallback<Profile[]>('/profiles', undefined, () => MockStorageDatabase.getProfiles());
   },
 
   async updateProfile(id: string, data: { phone?: string; email?: string }): Promise<boolean> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('profiles').update({
+        ...data,
+        updated_at: new Date().toISOString()
+      }).eq('id', id);
+      return !error;
+    }
     try {
       const res = await fetch(`${API_BASE}/profiles/${id}`, {
         method: 'PUT',
@@ -119,6 +186,12 @@ export const api = {
   },
 
   async getStudents(personalId?: string): Promise<Student[]> {
+    if (isSupabaseConfigured && supabase) {
+      let q = supabase.from('students').select('*').eq('is_active', true);
+      if (personalId) q = q.eq('personal_id', personalId);
+      const { data } = await q.order('created_at', { ascending: false });
+      if (data) return data as Student[];
+    }
     const query = personalId ? `?personal_id=${personalId}` : '';
     return fetchWithFallback<Student[]>(`/students${query}`, undefined, () => {
       const all = MockStorageDatabase.getStudents().filter(s => s.is_active);
@@ -127,6 +200,22 @@ export const api = {
   },
 
   async addStudent(personalId: string, fullName: string, phone?: string, notes?: string): Promise<{ success: boolean; student?: Student; error?: string }> {
+    if (isSupabaseConfigured && supabase) {
+      const id = `std-${Date.now()}`;
+      const newStudent = {
+        id,
+        personal_id: personalId,
+        full_name: fullName.trim(),
+        phone: phone?.trim() || null,
+        notes: notes?.trim() || null,
+        is_verified: false,
+        is_active: true
+      };
+      const { data, error } = await supabase.from('students').insert(newStudent).select().single();
+      if (error) return { success: false, error: 'Erro ao salvar aluno no Supabase.' };
+      return { success: true, student: data as Student };
+    }
+
     try {
       const res = await fetch(`${API_BASE}/students`, {
         method: 'POST',
@@ -157,6 +246,16 @@ export const api = {
   },
 
   async updateStudent(id: string, fullName: string, phone?: string, notes?: string): Promise<boolean> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('students').update({
+        full_name: fullName.trim(),
+        phone: phone?.trim() || null,
+        notes: notes?.trim() || null,
+        updated_at: new Date().toISOString()
+      }).eq('id', id);
+      return !error;
+    }
+
     try {
       const res = await fetch(`${API_BASE}/students/${id}`, {
         method: 'PUT',
@@ -176,6 +275,11 @@ export const api = {
   },
 
   async deleteStudent(id: string): Promise<boolean> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('students').update({ is_active: false }).eq('id', id);
+      return !error;
+    }
+
     try {
       const res = await fetch(`${API_BASE}/students/${id}`, { method: 'DELETE' });
       return res.ok;
@@ -187,6 +291,14 @@ export const api = {
   },
 
   async toggleStudentVerification(id: string, isVerified: boolean): Promise<boolean> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('students').update({
+        is_verified: isVerified,
+        verified_at: isVerified ? new Date().toISOString() : null
+      }).eq('id', id);
+      return !error;
+    }
+
     try {
       const res = await fetch(`${API_BASE}/students/${id}/verify`, {
         method: 'POST',
@@ -204,6 +316,14 @@ export const api = {
   },
 
   async verifyAllPersonalStudents(personalId: string): Promise<boolean> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('students').update({
+        is_verified: true,
+        verified_at: new Date().toISOString()
+      }).eq('personal_id', personalId);
+      return !error;
+    }
+
     try {
       const res = await fetch(`${API_BASE}/personals/${personalId}/verify_all_students`, {
         method: 'POST',
@@ -220,6 +340,13 @@ export const api = {
   },
 
   async getRegistrations(personalId?: string): Promise<MonthlyRegistration[]> {
+    if (isSupabaseConfigured && supabase) {
+      let q = supabase.from('monthly_registrations').select('*');
+      if (personalId) q = q.eq('personal_id', personalId);
+      const { data } = await q.order('reference_month', { ascending: false });
+      if (data) return data as MonthlyRegistration[];
+    }
+
     const query = personalId ? `?personal_id=${personalId}` : '';
     return fetchWithFallback<MonthlyRegistration[]>(`/monthly_registrations${query}`, undefined, () => {
       const all = MockStorageDatabase.getRegistrations();
@@ -228,6 +355,13 @@ export const api = {
   },
 
   async getRegistrationStudents(registrationId?: string): Promise<MonthlyRegistrationStudent[]> {
+    if (isSupabaseConfigured && supabase) {
+      let q = supabase.from('monthly_registration_students').select('*');
+      if (registrationId) q = q.eq('registration_id', registrationId);
+      const { data } = await q;
+      if (data) return data as MonthlyRegistrationStudent[];
+    }
+
     const query = registrationId ? `?registration_id=${registrationId}` : '';
     return fetchWithFallback<MonthlyRegistrationStudent[]>(`/monthly_registration_students${query}`, undefined, () => {
       const all = MockStorageDatabase.getRegistrationStudents();
@@ -236,6 +370,43 @@ export const api = {
   },
 
   async confirmRegistration(personalId: string, referenceMonth: string, studentIds: string[], notes?: string): Promise<{ success: boolean; error?: string }> {
+    if (isSupabaseConfigured && supabase) {
+      const regId = `reg-${personalId}-${referenceMonth}`;
+      const now = new Date().toISOString();
+
+      const { error: regErr } = await supabase.from('monthly_registrations').upsert({
+        id: regId,
+        personal_id: personalId,
+        reference_month: referenceMonth,
+        status: 'confirmed',
+        student_count: studentIds.length,
+        confirmed_at: now,
+        notes: notes || null,
+        updated_at: now
+      }, { onConflict: 'personal_id,reference_month' });
+
+      if (regErr) return { success: false, error: 'Erro ao registrar competência no Supabase.' };
+
+      // Limpar snapshots antigos deste registro
+      await supabase.from('monthly_registration_students').delete().eq('registration_id', regId);
+
+      // Buscar nomes dos alunos
+      if (studentIds.length > 0) {
+        const { data: stdList } = await supabase.from('students').select('id, full_name').in('id', studentIds);
+        if (stdList && stdList.length > 0) {
+          const snapshots = stdList.map(s => ({
+            id: `mrs-${regId}-${s.id}`,
+            registration_id: regId,
+            student_id: s.id,
+            student_name_snapshot: s.full_name,
+            created_at: now
+          }));
+          await supabase.from('monthly_registration_students').insert(snapshots);
+        }
+      }
+      return { success: true };
+    }
+
     try {
       const res = await fetch(`${API_BASE}/monthly_registrations/confirm`, {
         method: 'POST',
@@ -248,16 +419,37 @@ export const api = {
       }
       return { success: false, error: data.error };
     } catch {
-      // Fallback local
       return { success: true };
     }
   },
 
   async getSettings(): Promise<SystemSettings> {
+    if (isSupabaseConfigured && supabase) {
+      const { data } = await supabase.from('system_settings').select('*').limit(1).maybeSingle();
+      if (data) {
+        let rules = data.benefits_rules;
+        if (typeof rules === 'string') {
+          try { rules = JSON.parse(rules); } catch(e) {}
+        }
+        return {
+          ...data,
+          benefits_rules: rules
+        } as SystemSettings;
+      }
+    }
+
     return fetchWithFallback<SystemSettings>('/system_settings', undefined, () => MockStorageDatabase.getSettings());
   },
 
   async updateSettings(settings: Partial<SystemSettings>): Promise<boolean> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('system_settings').update({
+        ...settings,
+        updated_at: new Date().toISOString()
+      }).eq('id', 'sys-001');
+      return !error;
+    }
+
     try {
       const res = await fetch(`${API_BASE}/system_settings`, {
         method: 'PUT',
@@ -273,6 +465,14 @@ export const api = {
   },
 
   async updatePaymentStatus(registrationId: string, status: 'pending' | 'paid'): Promise<boolean> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('monthly_registrations').update({
+        payment_status: status,
+        updated_at: new Date().toISOString()
+      }).eq('id', registrationId);
+      return !error;
+    }
+
     try {
       const res = await fetch(`${API_BASE}/monthly_registrations/${registrationId}/payment`, {
         method: 'PUT',

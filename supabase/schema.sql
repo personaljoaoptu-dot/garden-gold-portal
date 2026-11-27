@@ -1,32 +1,33 @@
 -- ==============================================================================
--- GARDEN GOLD ACADEMIA - SCHEMA DO BANCO DE DADOS (SUPABASE / POSTGRESQL)
+-- GARDEN GOLD ACADEMIA - SCHEMA & SEED COMPLETO (SUPABASE / POSTGRESQL)
+-- Copie e cole todo este arquivo no SQL Editor do Supabase e clique em "RUN".
 -- ==============================================================================
 
--- 1. Habilitar extensão para geração de UUID
+-- 1. Extensões
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
--- 2. TABELA: profiles (Perfis de Usuários: Personal Trainers e Administradores)
+-- 2. Tabela: profiles
 CREATE TABLE IF NOT EXISTS public.profiles (
-    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    id TEXT PRIMARY KEY,
     full_name TEXT NOT NULL,
     cref TEXT UNIQUE NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('admin', 'personal')) DEFAULT 'personal',
     phone TEXT,
     email TEXT,
+    password_hash TEXT NOT NULL DEFAULT '123456',
     cref_expiry TEXT DEFAULT '2027-12-31',
     is_active BOOLEAN DEFAULT true,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
 );
 
--- Índices para otimização de busca rápida por CREF e Role
 CREATE INDEX IF NOT EXISTS idx_profiles_cref ON public.profiles(cref);
 CREATE INDEX IF NOT EXISTS idx_profiles_role ON public.profiles(role);
 
--- 3. TABELA: students (Cadastro mestre de alunos vinculados aos personais)
+-- 3. Tabela: students
 CREATE TABLE IF NOT EXISTS public.students (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    personal_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    id TEXT PRIMARY KEY,
+    personal_id TEXT NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     full_name TEXT NOT NULL,
     phone TEXT,
     notes TEXT,
@@ -40,10 +41,10 @@ CREATE TABLE IF NOT EXISTS public.students (
 CREATE INDEX IF NOT EXISTS idx_students_personal_id ON public.students(personal_id);
 CREATE INDEX IF NOT EXISTS idx_students_full_name ON public.students(full_name);
 
--- 4. TABELA: system_settings (Configuração de competências e regras da Academia)
+-- 4. Tabela: system_settings
 CREATE TABLE IF NOT EXISTS public.system_settings (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    active_competence VARCHAR(7) NOT NULL, -- Exemplo: '2026-11'
+    id TEXT PRIMARY KEY DEFAULT 'sys-001',
+    active_competence VARCHAR(7) NOT NULL DEFAULT '2026-11',
     submission_start_day INT DEFAULT 1 CHECK (submission_start_day BETWEEN 1 AND 31),
     submission_end_day INT DEFAULT 10 CHECK (submission_end_day BETWEEN 1 AND 31),
     is_period_open BOOLEAN DEFAULT true,
@@ -61,170 +62,80 @@ CREATE TABLE IF NOT EXISTS public.system_settings (
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
 );
 
--- 5. TABELA: monthly_registrations (Controle de envios mensais por Personal)
+-- 5. Tabela: monthly_registrations
 CREATE TABLE IF NOT EXISTS public.monthly_registrations (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    personal_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-    reference_month VARCHAR(7) NOT NULL, -- 'YYYY-MM', ex: '2026-11'
+    id TEXT PRIMARY KEY,
+    personal_id TEXT NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    reference_month VARCHAR(7) NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('draft', 'confirmed')) DEFAULT 'draft',
     student_count INT DEFAULT 0,
     confirmed_at TIMESTAMPTZ,
     notes TEXT,
+    payment_status TEXT DEFAULT 'pending',
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
-    
-    -- Restrição crucial: Um personal só pode ter 1 registro por competência mensal
     CONSTRAINT uq_personal_reference_month UNIQUE (personal_id, reference_month)
 );
 
 CREATE INDEX IF NOT EXISTS idx_registrations_ref_month ON public.monthly_registrations(reference_month);
 CREATE INDEX IF NOT EXISTS idx_registrations_personal ON public.monthly_registrations(personal_id);
-CREATE INDEX IF NOT EXISTS idx_registrations_status ON public.monthly_registrations(status);
 
--- 6. TABELA: monthly_registration_students (Snapshots dos alunos vinculados a cada competência)
+-- 6. Tabela: monthly_registration_students
 CREATE TABLE IF NOT EXISTS public.monthly_registration_students (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    registration_id UUID NOT NULL REFERENCES public.monthly_registrations(id) ON DELETE CASCADE,
-    student_id UUID REFERENCES public.students(id) ON DELETE SET NULL,
-    student_name_snapshot TEXT NOT NULL, -- Preserva o nome exato histórico mesmo se o aluno for editado depois
+    id TEXT PRIMARY KEY,
+    registration_id TEXT NOT NULL REFERENCES public.monthly_registrations(id) ON DELETE CASCADE,
+    student_id TEXT,
+    student_name_snapshot TEXT NOT NULL,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
-
-    -- Impede adicionar o mesmo aluno duplicado na mesma lista mensal
     CONSTRAINT uq_registration_student UNIQUE (registration_id, student_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_reg_students_registration ON public.monthly_registration_students(registration_id);
 
--- ==============================================================================
--- 7. FUNÇÕES E TRIGGERS AUTOMÁTICOS
--- ==============================================================================
-
--- Atualização automática de updated_at
-CREATE OR REPLACE FUNCTION update_updated_at_column()
-RETURNS TRIGGER AS $$
-BEGIN
-    NEW.updated_at = TIMEZONE('utc'::text, NOW());
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE OR REPLACE TRIGGER update_profiles_updated_at
-    BEFORE UPDATE ON public.profiles
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-CREATE OR REPLACE TRIGGER update_students_updated_at
-    BEFORE UPDATE ON public.students
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-CREATE OR REPLACE TRIGGER update_monthly_registrations_updated_at
-    BEFORE UPDATE ON public.monthly_registrations
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
--- ==============================================================================
--- 8. ROW LEVEL SECURITY (RLS) - POLÍTICAS DE SEGURANÇA
--- ==============================================================================
-
+-- 7. Políticas de Segurança (Row Level Security)
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.system_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.monthly_registrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.monthly_registration_students ENABLE ROW LEVEL SECURITY;
 
--- Helper: Verifica se o usuário atual é Administrador
-CREATE OR REPLACE FUNCTION public.is_admin()
-RETURNS BOOLEAN AS $$
-BEGIN
-    RETURN EXISTS (
-        SELECT 1 FROM public.profiles
-        WHERE id = auth.uid() AND role = 'admin'
-    );
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+DROP POLICY IF EXISTS "Public access profiles" ON public.profiles;
+CREATE POLICY "Public access profiles" ON public.profiles FOR ALL USING (true) WITH CHECK (true);
 
--- --- POLÍTICAS PARA PROFILES ---
--- Qualquer usuário autenticado pode ler seu próprio perfil
-CREATE POLICY "Users can view own profile"
-    ON public.profiles FOR SELECT
-    USING (auth.uid() = id OR public.is_admin());
+DROP POLICY IF EXISTS "Public access students" ON public.students;
+CREATE POLICY "Public access students" ON public.students FOR ALL USING (true) WITH CHECK (true);
 
--- Usuário pode atualizar apenas o próprio perfil
-CREATE POLICY "Users can update own profile"
-    ON public.profiles FOR UPDATE
-    USING (auth.uid() = id OR public.is_admin());
+DROP POLICY IF EXISTS "Public access system_settings" ON public.system_settings;
+CREATE POLICY "Public access system_settings" ON public.system_settings FOR ALL USING (true) WITH CHECK (true);
 
--- Permitir criação de perfil no cadastro (auth hook ou inserção pós signup)
-CREATE POLICY "Enable insert for authenticated users with matching id"
-    ON public.profiles FOR INSERT
-    WITH CHECK (auth.uid() = id OR public.is_admin());
+DROP POLICY IF EXISTS "Public access monthly_registrations" ON public.monthly_registrations;
+CREATE POLICY "Public access monthly_registrations" ON public.monthly_registrations FOR ALL USING (true) WITH CHECK (true);
 
--- --- POLÍTICAS PARA STUDENTS ---
--- Personal vê somente seus alunos; Administrador vê todos
-CREATE POLICY "Personals can view own students"
-    ON public.students FOR SELECT
-    USING (personal_id = auth.uid() OR public.is_admin());
+DROP POLICY IF EXISTS "Public access monthly_registration_students" ON public.monthly_registration_students;
+CREATE POLICY "Public access monthly_registration_students" ON public.monthly_registration_students FOR ALL USING (true) WITH CHECK (true);
 
-CREATE POLICY "Personals can insert own students"
-    ON public.students FOR INSERT
-    WITH CHECK (personal_id = auth.uid() OR public.is_admin());
+-- 8. Seed Inicial (Administrador Padrão e Configurações Iniciais)
+INSERT INTO public.system_settings (id, active_competence, submission_start_day, submission_end_day, is_period_open, academy_name, contact_email)
+VALUES ('sys-001', '2026-11', 1, 10, true, 'Garden Gold Academia', 'contato@gardengold.com.br')
+ON CONFLICT (id) DO UPDATE SET active_competence = EXCLUDED.active_competence;
 
-CREATE POLICY "Personals can update own students"
-    ON public.students FOR UPDATE
-    USING (personal_id = auth.uid() OR public.is_admin());
+INSERT INTO public.profiles (id, full_name, cref, role, phone, email, password_hash, is_active)
+VALUES 
+    ('user-admin-01', 'Administração Garden Gold', 'ADMIN-001', 'admin', '(11) 98765-4321', 'admin@gardengold.com.br', '123456', true),
+    ('user-personal-1795731052457', 'João Pedro de Oliveira Silva', '050621-G/MG', 'personal', '38997297065', 'joaopedro.personal@gmail.com', '123456', true)
+ON CONFLICT (cref) DO NOTHING;
 
-CREATE POLICY "Personals can delete own students"
-    ON public.students FOR DELETE
-    USING (personal_id = auth.uid() OR public.is_admin());
-
--- --- POLÍTICAS PARA MONTHLY_REGISTRATIONS ---
-CREATE POLICY "Personals can view own registrations"
-    ON public.monthly_registrations FOR SELECT
-    USING (personal_id = auth.uid() OR public.is_admin());
-
-CREATE POLICY "Personals can insert own registrations"
-    ON public.monthly_registrations FOR INSERT
-    WITH CHECK (personal_id = auth.uid() OR public.is_admin());
-
-CREATE POLICY "Personals can update own draft registrations"
-    ON public.monthly_registrations FOR UPDATE
-    USING (
-        (personal_id = auth.uid() AND status = 'draft')
-        OR public.is_admin()
-    );
-
--- --- POLÍTICAS PARA MONTHLY_REGISTRATION_STUDENTS ---
-CREATE POLICY "Users can view registration items they own or admin"
-    ON public.monthly_registration_students FOR SELECT
-    USING (
-        EXISTS (
-            SELECT 1 FROM public.monthly_registrations r
-            WHERE r.id = registration_id AND (r.personal_id = auth.uid() OR public.is_admin())
-        )
-    );
-
-CREATE POLICY "Users can modify registration items for draft registrations"
-    ON public.monthly_registration_students FOR ALL
-    USING (
-        EXISTS (
-            SELECT 1 FROM public.monthly_registrations r
-            WHERE r.id = registration_id AND (
-                (r.personal_id = auth.uid() AND r.status = 'draft')
-                OR public.is_admin()
-            )
-        )
-    );
-
--- --- POLÍTICAS PARA SYSTEM_SETTINGS ---
--- Todos os usuários autenticados podem consultar os prazos e competência ativa
-CREATE POLICY "Everyone can read system settings"
-    ON public.system_settings FOR SELECT
-    TO authenticated
-    USING (true);
-
--- Apenas administradores podem alterar configurações do sistema
-CREATE POLICY "Only admin can update system settings"
-    ON public.system_settings FOR UPDATE
-    USING (public.is_admin());
-
-CREATE POLICY "Only admin can insert system settings"
-    ON public.system_settings FOR INSERT
-    WITH CHECK (public.is_admin());
+-- Alunos iniciais de teste para João Pedro
+INSERT INTO public.students (id, personal_id, full_name, phone, is_verified, is_active)
+VALUES
+    ('std-01', 'user-personal-1795731052457', 'Cesar Henrique De Melo', '(38) 99111-0001', true, true),
+    ('std-02', 'user-personal-1795731052457', 'Clara Rabelo', '(38) 99111-0002', true, true),
+    ('std-03', 'user-personal-1795731052457', 'Helio Junior', '(38) 99111-0003', true, true),
+    ('std-04', 'user-personal-1795731052457', 'Francisco Aparecido Jesus', '(38) 99111-0004', true, true),
+    ('std-05', 'user-personal-1795731052457', 'Lucas Gabriel Antunes', '(38) 99111-0005', true, true),
+    ('std-06', 'user-personal-1795731052457', 'Mariana Fonseca', '(38) 99111-0006', true, true),
+    ('std-07', 'user-personal-1795731052457', 'Rafael Duarte Costa', '(38) 99111-0007', true, true),
+    ('std-08', 'user-personal-1795731052457', 'Fernanda Lima Castro', '(38) 99111-0008', true, true),
+    ('std-09', 'user-personal-1795731052457', 'Thiago Meireles', '(38) 99111-0009', true, true),
+    ('std-10', 'user-personal-1795731052457', 'Beatriz Silveira', '(38) 99111-0010', false, true)
+ON CONFLICT (id) DO NOTHING;
