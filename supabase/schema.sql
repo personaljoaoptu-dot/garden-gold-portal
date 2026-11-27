@@ -139,3 +139,14 @@ VALUES
     ('std-09', 'user-personal-1795731052457', 'Thiago Meireles', '(38) 99111-0009', true, true),
     ('std-10', 'user-personal-1795731052457', 'Beatriz Silveira', '(38) 99111-0010', false, true)
 ON CONFLICT (id) DO NOTHING;
+
+
+-- 9. Concessão de Privilégios aos papéis da API Supabase (anon e authenticated)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO anon, authenticated;
