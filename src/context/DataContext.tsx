@@ -5,14 +5,21 @@ import {
   MonthlyRegistrationStudent,
   SystemSettings,
   PersonalTrainerSummary,
-  Profile
+  Profile,
+  BenefitRedemption,
+  BenefitTier
 } from '../types';
+import { generateRedemptionCode } from '../utils/benefitsUtils';
 import { useAuth } from './AuthContext';
 import { api } from '../lib/api';
 
 interface DataContextType {
   students: Student[];
   registrations: MonthlyRegistration[];
+  redemptions: BenefitRedemption[];
+  redeemBenefit: (tier: BenefitTier, competence: string, targetPersonal?: Profile) => Promise<{ success: boolean; redemption?: BenefitRedemption; error?: string }>;
+  markRedemptionDelivered: (idOrCode: string) => Promise<boolean>;
+  getRedemptionsForPersonal: (personalId: string) => BenefitRedemption[];
   settings: SystemSettings;
   loading: boolean;
   addStudent: (fullName: string, phone?: string, notes?: string) => Promise<{ success: boolean; student?: Student; error?: string }>;
@@ -65,17 +72,19 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     updated_at: new Date().toISOString()
   });
   const [allProfiles, setAllProfiles] = useState<Profile[]>([]);
+  const [redemptions, setRedemptions] = useState<BenefitRedemption[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
   const refreshData = async () => {
     setLoading(true);
     try {
-      const [fetchedSettings, fetchedProfiles, fetchedStudents, fetchedRegs, fetchedRegStudents] = await Promise.all([
+      const [fetchedSettings, fetchedProfiles, fetchedStudents, fetchedRegs, fetchedRegStudents, fetchedRedemptions] = await Promise.all([
         api.getSettings(),
         api.getProfiles(),
         api.getStudents(user && user.role !== 'admin' ? user.id : undefined),
         api.getRegistrations(user && user.role !== 'admin' ? user.id : undefined),
-        api.getRegistrationStudents()
+        api.getRegistrationStudents(),
+        api.getRedemptions(user && user.role !== 'admin' ? user.id : undefined)
       ]);
 
       setSettings(fetchedSettings);
@@ -83,6 +92,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setStudents(fetchedStudents);
       setRegistrations(fetchedRegs);
       setRegistrationStudents(fetchedRegStudents);
+      setRedemptions(fetchedRedemptions);
     } catch (err) {
       console.error('Erro ao sincronizar dados:', err);
     } finally {
@@ -264,11 +274,59 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
+  const redeemBenefit = async (
+    tier: BenefitTier,
+    competence: string,
+    targetPersonal?: Profile
+  ): Promise<{ success: boolean; redemption?: BenefitRedemption; error?: string }> => {
+    const activeUser = targetPersonal || user;
+    if (!activeUser) return { success: false, error: 'Usuário não autenticado.' };
+
+    const code = generateRedemptionCode(tier.reward);
+    const res = await api.createRedemption({
+      personal_id: activeUser.id,
+      personal_name: activeUser.full_name,
+      personal_cref: activeUser.cref,
+      tier_id: tier.id,
+      reward_title: tier.reward,
+      code,
+      reference_month: competence,
+      is_recurrent: tier.is_recurrent !== false
+    });
+
+    if (res.success && res.redemption) {
+      setRedemptions(prev => [res.redemption!, ...prev]);
+    }
+    return res;
+  };
+
+  const markRedemptionDelivered = async (idOrCode: string): Promise<boolean> => {
+    const ok = await api.markRedemptionDelivered(idOrCode);
+    if (ok) {
+      const now = new Date().toISOString();
+      setRedemptions(prev =>
+        prev.map(r => (r.id === idOrCode || r.code === idOrCode)
+          ? { ...r, status: 'delivered', delivered_at: now }
+          : r
+        )
+      );
+    }
+    return ok;
+  };
+
+  const getRedemptionsForPersonal = (personalId: string): BenefitRedemption[] => {
+    return redemptions.filter(r => r.personal_id === personalId);
+  };
+
   return (
     <DataContext.Provider
       value={{
         students,
         registrations,
+        redemptions,
+        redeemBenefit,
+        markRedemptionDelivered,
+        getRedemptionsForPersonal,
         settings,
         loading,
         addStudent,

@@ -1,4 +1,4 @@
-import { Profile, Student, MonthlyRegistration, MonthlyRegistrationStudent, SystemSettings } from '../types';
+import { Profile, Student, MonthlyRegistration, MonthlyRegistrationStudent, SystemSettings, BenefitRedemption } from '../types';
 
 const STORAGE_KEYS = {
   PROFILES: 'garden_gold_profiles_v1',
@@ -6,6 +6,7 @@ const STORAGE_KEYS = {
   REGISTRATIONS: 'garden_gold_registrations_v1',
   REGISTRATION_STUDENTS: 'garden_gold_reg_students_v1',
   SETTINGS: 'garden_gold_settings_v1',
+  REDEMPTIONS: 'garden_gold_redemptions_v1',
   CURRENT_USER: 'garden_gold_current_user_v1'
 };
 
@@ -97,6 +98,14 @@ export class MockStorageDatabase {
 
   public static saveRegistrationStudents(items: MonthlyRegistrationStudent[]) {
     this.set(STORAGE_KEYS.REGISTRATION_STUDENTS, items);
+  }
+
+  public static getRedemptions(): BenefitRedemption[] {
+    return this.get<BenefitRedemption[]>(STORAGE_KEYS.REDEMPTIONS, []);
+  }
+
+  public static saveRedemptions(redemptions: BenefitRedemption[]) {
+    this.set(STORAGE_KEYS.REDEMPTIONS, redemptions);
   }
 
   public static getSettings(): SystemSettings {

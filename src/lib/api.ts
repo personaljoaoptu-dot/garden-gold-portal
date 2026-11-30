@@ -1,4 +1,4 @@
-import { Profile, Student, MonthlyRegistration, MonthlyRegistrationStudent, SystemSettings } from '../types';
+import { Profile, Student, MonthlyRegistration, MonthlyRegistrationStudent, SystemSettings, BenefitRedemption } from '../types';
 import { MockStorageDatabase } from './mockDatabase';
 import { supabase, isSupabaseConfigured } from './supabase';
 
@@ -483,6 +483,123 @@ export const api = {
     } catch {
       return true;
     }
+  },
+
+  async getRedemptions(personalId?: string): Promise<BenefitRedemption[]> {
+    if (isSupabaseConfigured && supabase) {
+      let q = supabase.from('benefit_redemptions').select('*');
+      if (personalId) q = q.eq('personal_id', personalId);
+      const { data } = await q.order('created_at', { ascending: false });
+      if (data) return data as BenefitRedemption[];
+    }
+
+    const query = personalId ? `?personal_id=${personalId}` : '';
+    return fetchWithFallback<BenefitRedemption[]>(`/benefit_redemptions${query}`, undefined, () => {
+      const all = MockStorageDatabase.getRedemptions();
+      return personalId ? all.filter(r => r.personal_id === personalId) : all;
+    });
+  },
+
+  async createRedemption(data: {
+    personal_id: string;
+    personal_name?: string;
+    personal_cref?: string;
+    tier_id: string;
+    reward_title: string;
+    code: string;
+    reference_month: string;
+    is_recurrent: boolean;
+  }): Promise<{ success: boolean; redemption?: BenefitRedemption; error?: string }> {
+    const id = `red-${Date.now()}`;
+    const now = new Date().toISOString();
+    const newRed: BenefitRedemption = {
+      id,
+      ...data,
+      status: 'pending',
+      created_at: now
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      if (data.is_recurrent) {
+        const { data: existing } = await supabase
+          .from('benefit_redemptions')
+          .select('id')
+          .eq('personal_id', data.personal_id)
+          .eq('tier_id', data.tier_id)
+          .eq('reference_month', data.reference_month)
+          .maybeSingle();
+        if (existing) {
+          return { success: false, error: 'Este benefício já foi resgatado neste mês.' };
+        }
+      } else {
+        const { data: existing } = await supabase
+          .from('benefit_redemptions')
+          .select('id')
+          .eq('personal_id', data.personal_id)
+          .eq('tier_id', data.tier_id)
+          .maybeSingle();
+        if (existing) {
+          return { success: false, error: 'Este benefício de conquista única já foi resgatado anteriormente.' };
+        }
+      }
+
+      const { data: inserted, error } = await supabase
+        .from('benefit_redemptions')
+        .insert(newRed)
+        .select()
+        .single();
+      if (!error && inserted) {
+        return { success: true, redemption: inserted as BenefitRedemption };
+      }
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/benefit_redemptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newRed)
+      });
+      const resData = await res.json();
+      if (res.ok && resData.success) {
+        return { success: true, redemption: resData.redemption };
+      }
+      if (resData && resData.error) return { success: false, error: resData.error };
+    } catch {
+      // Fallback local
+    }
+
+    const list = MockStorageDatabase.getRedemptions();
+    list.unshift(newRed);
+    MockStorageDatabase.saveRedemptions(list);
+    return { success: true, redemption: newRed };
+  },
+
+  async markRedemptionDelivered(idOrCode: string): Promise<boolean> {
+    const now = new Date().toISOString();
+    if (isSupabaseConfigured && supabase) {
+      await supabase
+        .from('benefit_redemptions')
+        .update({ status: 'delivered', delivered_at: now })
+        .or(`id.eq.${idOrCode},code.eq.${idOrCode}`);
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/benefit_redemptions/${idOrCode}/deliver`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (res.ok) return true;
+    } catch {
+      // Fallback local
+    }
+
+    const list = MockStorageDatabase.getRedemptions().map(r =>
+      (r.id === idOrCode || r.code === idOrCode)
+        ? { ...r, status: 'delivered' as const, delivered_at: now }
+        : r
+    );
+    MockStorageDatabase.saveRedemptions(list);
+    return true;
   },
 
   async reset(): Promise<boolean> {

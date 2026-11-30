@@ -92,12 +92,33 @@ CREATE TABLE IF NOT EXISTS public.monthly_registration_students (
 
 CREATE INDEX IF NOT EXISTS idx_reg_students_registration ON public.monthly_registration_students(registration_id);
 
+-- 6.1 Tabela: benefit_redemptions (Resgates de Benefícios & Vouchers para Recepção)
+CREATE TABLE IF NOT EXISTS public.benefit_redemptions (
+    id TEXT PRIMARY KEY,
+    personal_id TEXT NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    personal_name TEXT,
+    personal_cref TEXT,
+    tier_id TEXT NOT NULL,
+    reward_title TEXT NOT NULL,
+    code TEXT NOT NULL UNIQUE,
+    reference_month VARCHAR(7) NOT NULL,
+    is_recurrent BOOLEAN DEFAULT true,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
+    delivered_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_redemptions_personal ON public.benefit_redemptions(personal_id);
+CREATE INDEX IF NOT EXISTS idx_redemptions_code ON public.benefit_redemptions(code);
+CREATE INDEX IF NOT EXISTS idx_redemptions_status ON public.benefit_redemptions(status);
+
 -- 7. Políticas de Segurança (Row Level Security)
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.system_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.monthly_registrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.monthly_registration_students ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.benefit_redemptions ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Public access profiles" ON public.profiles;
 CREATE POLICY "Public access profiles" ON public.profiles FOR ALL USING (true) WITH CHECK (true);
@@ -113,6 +134,9 @@ CREATE POLICY "Public access monthly_registrations" ON public.monthly_registrati
 
 DROP POLICY IF EXISTS "Public access monthly_registration_students" ON public.monthly_registration_students;
 CREATE POLICY "Public access monthly_registration_students" ON public.monthly_registration_students FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Public access benefit_redemptions" ON public.benefit_redemptions;
+CREATE POLICY "Public access benefit_redemptions" ON public.benefit_redemptions FOR ALL USING (true) WITH CHECK (true);
 
 -- 8. Seed Inicial (Administrador Padrão e Configurações Iniciais)
 INSERT INTO public.system_settings (id, active_competence, submission_start_day, submission_end_day, is_period_open, academy_name, contact_email)

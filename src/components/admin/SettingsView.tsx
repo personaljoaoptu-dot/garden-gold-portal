@@ -85,7 +85,8 @@ export const SettingsView: React.FC = () => {
       id: `tier-${Date.now()}`,
       min_students: lastMin + 5,
       reward: 'Novo Prêmio Exclusivo',
-      description: 'Descrição e detalhes do benefício'
+      description: 'Descrição e detalhes do benefício',
+      is_recurrent: true
     };
     setBenefitsRules(prev => [...prev, newTier]);
   };
@@ -709,12 +710,19 @@ export const SettingsView: React.FC = () => {
                       className="p-4 rounded-2xl bg-gray-50 border border-gray-200 hover:border-gold-300 transition space-y-3"
                     >
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="w-6 h-6 rounded-lg bg-amber-100 text-amber-900 font-extrabold text-xs flex items-center justify-center">
                             {idx + 1}
                           </span>
                           <span className="text-xs font-extrabold text-gray-800">
                             Meta: a partir de {rule.min_students} alunos
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            rule.is_recurrent !== false
+                              ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                              : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                          }`}>
+                            {rule.is_recurrent !== false ? '🔄 Recorrente Mensal' : '🌟 Resgate Único'}
                           </span>
                         </div>
 
@@ -729,7 +737,7 @@ export const SettingsView: React.FC = () => {
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs">
-                        <div className="sm:col-span-3">
+                        <div className="sm:col-span-2">
                           <label className="block text-[11px] font-bold text-gray-600 mb-1">
                             Alunos Mínimos *
                           </label>
@@ -741,8 +749,8 @@ export const SettingsView: React.FC = () => {
                               onChange={e => handleUpdateBenefitRule(idx, 'min_students', Number(e.target.value))}
                               className="w-full px-3 py-2 bg-white border border-gray-200 focus:border-gold-500 rounded-xl font-bold text-gray-800 focus:outline-hidden"
                             />
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 font-semibold pointer-events-none">
-                              alunos
+                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 font-semibold pointer-events-none">
+                              al.
                             </span>
                           </div>
                         </div>
@@ -760,17 +768,31 @@ export const SettingsView: React.FC = () => {
                           />
                         </div>
 
-                        <div className="sm:col-span-5">
+                        <div className="sm:col-span-3">
                           <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                            Detalhes / Descrição do Prêmio
+                            Detalhes / Descrição
                           </label>
                           <input
                             type="text"
                             value={rule.description || ''}
                             onChange={e => handleUpdateBenefitRule(idx, 'description', e.target.value)}
-                            placeholder="Ex: Uniforme premium personalizado oficial"
+                            placeholder="Ex: Uniforme premium oficial"
                             className="w-full px-3 py-2 bg-white border border-gray-200 focus:border-gold-500 rounded-xl text-gray-700 focus:outline-hidden"
                           />
+                        </div>
+
+                        <div className="sm:col-span-3">
+                          <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                            Tipo de Objetivo *
+                          </label>
+                          <select
+                            value={rule.is_recurrent !== false ? 'recurrent' : 'once'}
+                            onChange={e => handleUpdateBenefitRule(idx, 'is_recurrent', e.target.value === 'recurrent')}
+                            className="w-full px-2.5 py-2 bg-white border border-gray-200 focus:border-gold-500 rounded-xl font-bold text-gray-800 focus:outline-hidden text-xs cursor-pointer"
+                          >
+                            <option value="recurrent">🔄 Recorrente (A cada mês)</option>
+                            <option value="once">🌟 Único (1 vez só / Boas-vindas)</option>
+                          </select>
                         </div>
                       </div>
                     </div>

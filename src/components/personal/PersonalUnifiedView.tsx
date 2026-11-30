@@ -19,15 +19,21 @@ import {
   Trophy,
   Award,
   Lock,
-  HelpCircle
+  HelpCircle,
+  Ticket,
+  Copy
 } from 'lucide-react';
 import { parseBenefitsRules } from '../../utils/benefitsUtils';
+import { BenefitRedemption, BenefitTier } from '../../types';
+import { Modal } from '../common/Modal';
 
 export const PersonalUnifiedView: React.FC = () => {
   const { user } = useAuth();
   const {
     students,
     settings,
+    redemptions,
+    redeemBenefit,
     getCurrentRegistration,
     getRegistrationStudents,
     confirmRegistration,
@@ -55,6 +61,39 @@ export const PersonalUnifiedView: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Voucher e Resgate de Benefício
+  const [activeVoucher, setActiveVoucher] = useState<BenefitRedemption | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [redeemingTierId, setRedeemingTierId] = useState<string | null>(null);
+
+  const handleRedeemBenefit = async (tier: BenefitTier) => {
+    if (!user) return;
+    setRedeemingTierId(tier.id);
+    try {
+      const res = await redeemBenefit(tier, settings.active_competence);
+      if (res.success && res.redemption) {
+        confetti({
+          particleCount: 80,
+          spread: 70,
+          origin: { y: 0.6 }
+        });
+        setActiveVoucher(res.redemption);
+      } else {
+        setErrorMessage(res.error || 'Erro ao resgatar benefício.');
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Erro ao resgatar benefício.');
+    } finally {
+      setRedeemingTierId(null);
+    }
+  };
+
+  const handleCopyCode = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
 
   // Edição de Aluno
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -309,10 +348,18 @@ export const PersonalUnifiedView: React.FC = () => {
                   );
                 }
 
+                const isRecurrent = tier.is_recurrent !== false;
+                const personalRedemptions = redemptions.filter(r => r.personal_id === user?.id);
+                const existingRedemption = personalRedemptions.find(r =>
+                  r.tier_id === tier.id && (isRecurrent ? r.reference_month === settings.active_competence : true)
+                );
+                const isDelivered = existingRedemption?.status === 'delivered';
+                const isPendingVoucher = existingRedemption && !isDelivered;
+
                 return (
                   <div
                     key={tier.id || idx}
-                    className={`p-3.5 rounded-2xl border transition-all ${
+                    className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
                       isUnlocked
                         ? 'bg-linear-to-b from-emerald-50/80 to-white border-emerald-300 shadow-2xs'
                         : isNext
@@ -320,45 +367,119 @@ export const PersonalUnifiedView: React.FC = () => {
                         : 'bg-white/80 border-gray-200/80'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-xs mb-1.5">
-                      <span className="font-extrabold text-gray-700 text-[11px]">
-                        A partir de {tier.min_students} alunos
-                      </span>
-                      {isUnlocked ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Conquistado!</span>
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">
-                          {isNext ? 'Próxima Meta • ' : ''}Faltam {remaining} aluno(s)
-                        </span>
+                    <div>
+                      <div className="flex items-center justify-between text-xs mb-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-extrabold text-gray-700 text-[11px]">
+                            A partir de {tier.min_students} alunos
+                          </span>
+                          {isRecurrent ? (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                              🔄 Recorrente
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+                              🌟 Conquista Única
+                            </span>
+                          )}
+                        </div>
+
+                        {isUnlocked ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Meta Atingida!</span>
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">
+                            {isNext ? 'Próxima Meta • ' : ''}Faltam {remaining} aluno(s)
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="font-extrabold text-xs sm:text-sm text-gray-900 leading-tight">
+                        {tier.reward}
+                      </p>
+                      {tier.description && (
+                        <p className="text-[11px] text-gray-500 mt-1">
+                          {tier.description}
+                        </p>
                       )}
                     </div>
 
-                    <p className="font-extrabold text-xs text-gray-900 leading-tight">
-                      {tier.reward}
-                    </p>
-                    {tier.description && (
-                      <p className="text-[11px] text-gray-500 mt-0.5">
-                        {tier.description}
-                      </p>
-                    )}
-
-                    {!isUnlocked && (
-                      <div className="mt-2.5 space-y-1">
-                        <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                          <div
-                            className="bg-amber-500 h-1.5 rounded-full transition-all duration-500"
-                            style={{ width: `${progressPercent}%` }}
-                          />
+                    {/* Bloco de Ação / Progresso / Voucher */}
+                    <div className="mt-3 pt-3 border-t border-gray-100">
+                      {isUnlocked ? (
+                        existingRedemption ? (
+                          isDelivered ? (
+                            <div className="flex items-center justify-between bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>Entregue na Recepção</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setActiveVoucher(existingRedemption)}
+                                className="text-[11px] font-extrabold text-emerald-700 hover:text-emerald-900 underline flex items-center gap-1 cursor-pointer"
+                              >
+                                <Ticket className="w-3.5 h-3.5" />
+                                <span>Ver Voucher</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div>
+                                <span className="text-[10px] text-amber-800 font-bold block">
+                                  Voucher Gerado:
+                                </span>
+                                <span className="font-mono font-black text-xs sm:text-sm text-gray-900 tracking-wider">
+                                  {existingRedemption.code}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setActiveVoucher(existingRedemption)}
+                                className="px-3 py-1.5 rounded-xl gold-gradient text-garden-black text-xs font-black flex items-center justify-center gap-1.5 shadow-gold-sm hover:brightness-105 active:scale-95 transition cursor-pointer"
+                              >
+                                <Ticket className="w-3.5 h-3.5" />
+                                <span>Apresentar na Recepção</span>
+                              </button>
+                            </div>
+                          )
+                        ) : (
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => handleRedeemBenefit(tier)}
+                              disabled={redeemingTierId === tier.id}
+                              className="w-full py-2.5 px-3 rounded-xl gold-gradient text-garden-black text-xs font-black shadow-gold-sm hover:brightness-105 active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                            >
+                              <Gift className="w-4 h-4 text-garden-black" />
+                              <span>
+                                {redeemingTierId === tier.id
+                                  ? 'Gerando Voucher...'
+                                  : '🎁 Resgatar Benefício (Gerar Voucher)'}
+                              </span>
+                            </button>
+                            <p className="text-[10px] text-gray-400 text-center mt-1">
+                              Clique para gerar o código e retirar na recepção
+                            </p>
+                          </div>
+                        )
+                      ) : (
+                        <div className="space-y-1">
+                          <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                            <div
+                              className="bg-amber-500 h-1.5 rounded-full transition-all duration-500"
+                              style={{ width: `${progressPercent}%` }}
+                            />
+                          </div>
+                          <div className="flex justify-between text-[9px] text-gray-400 font-medium">
+                            <span>{activeStudentCount} alunos</span>
+                            <span>Meta: {tier.min_students}</span>
+                          </div>
                         </div>
-                        <div className="flex justify-between text-[9px] text-gray-400 font-medium">
-                          <span>{activeStudentCount} alunos</span>
-                          <span>Meta: {tier.min_students}</span>
-                        </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 );
               });
@@ -589,6 +710,105 @@ export const PersonalUnifiedView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Modal de Voucher para Apresentação na Recepção */}
+      <Modal
+        isOpen={!!activeVoucher}
+        onClose={() => setActiveVoucher(null)}
+        title="Voucher de Benefício Conquistado"
+        maxWidth="md"
+      >
+        {activeVoucher && (
+          <div className="space-y-5 text-center">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center shadow-inner">
+              <Gift className="w-8 h-8 text-amber-700" />
+            </div>
+
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-600 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
+                Garden Gold Academia • Premiação
+              </span>
+              <h3 className="text-xl font-black text-gray-900 mt-2">
+                {activeVoucher.reward_title}
+              </h3>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {activeVoucher.is_recurrent
+                  ? `Competência: ${formatCompetenceLabel(activeVoucher.reference_month)}`
+                  : 'Conquista de Boas-Vindas / Única'}
+              </p>
+            </div>
+
+            {/* Cartão de Código do Voucher */}
+            <div className="p-5 rounded-2xl bg-gray-900 text-white relative shadow-xl border border-gray-800">
+              <div className="text-[10px] uppercase font-bold tracking-wider text-gray-400 mb-1">
+                Código de Validação na Recepção
+              </div>
+              <div className="font-mono font-black text-2xl sm:text-3xl tracking-widest text-gold-400 select-all my-2">
+                {activeVoucher.code}
+              </div>
+              <p className="text-[11px] text-gray-400">
+                Apresente este código na recepção para retirar seu benefício
+              </p>
+
+              <button
+                type="button"
+                onClick={() => handleCopyCode(activeVoucher.code)}
+                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-bold text-gray-200 transition cursor-pointer"
+              >
+                {copiedCode ? (
+                  <>
+                    <Check className="w-4 h-4 text-emerald-400" />
+                    <span className="text-emerald-400">Código Copiado!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4 text-gray-300" />
+                    <span>Copiar Código</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Detalhes do Personal e Status */}
+            <div className="bg-gray-50 rounded-2xl p-4 border border-gray-100 text-left text-xs space-y-2">
+              <div className="flex justify-between items-center">
+                <span className="text-gray-500">Personal Trainer:</span>
+                <span className="font-bold text-gray-900">{activeVoucher.personal_name}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-gray-500">CREF:</span>
+                <span className="font-mono font-bold text-gray-800">{activeVoucher.personal_cref}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-gray-500">Data de Resgate:</span>
+                <span className="font-medium text-gray-700">{formatDateTime(activeVoucher.created_at)}</span>
+              </div>
+              <div className="flex justify-between items-center pt-2 border-t border-gray-200">
+                <span className="text-gray-500 font-medium">Status na Recepção:</span>
+                {activeVoucher.status === 'delivered' ? (
+                  <span className="font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-lg text-[11px] flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    Entregue {activeVoucher.delivered_at ? `(${formatDateTime(activeVoucher.delivered_at)})` : ''}
+                  </span>
+                ) : (
+                  <span className="font-bold text-amber-900 bg-amber-100 px-2.5 py-1 rounded-lg text-[11px] flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-amber-600" />
+                    Aguardando Retirada
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveVoucher(null)}
+              className="w-full py-2.5 rounded-xl border border-gray-300 text-gray-700 font-bold text-xs hover:bg-gray-100 transition cursor-pointer"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

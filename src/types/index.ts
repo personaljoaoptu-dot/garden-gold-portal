@@ -59,6 +59,22 @@ export interface BenefitTier {
   min_students: number;
   reward: string;
   description?: string;
+  is_recurrent?: boolean; // true = recorrente a cada mês/competência; false = resgate único / boas-vindas
+}
+
+export interface BenefitRedemption {
+  id: string;
+  personal_id: string;
+  personal_name?: string;
+  personal_cref?: string;
+  tier_id: string;
+  reward_title: string;
+  code: string; // Ex: GG-8429-SQZ
+  reference_month: string;
+  is_recurrent: boolean;
+  status: 'pending' | 'delivered'; // pending = gerado (levar na recepção), delivered = entregue
+  created_at: string;
+  delivered_at?: string;
 }
 
 export interface SystemSettings {

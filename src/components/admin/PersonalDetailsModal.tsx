@@ -20,7 +20,9 @@ import {
   MessageCircle,
   Mail,
   Search,
-  Edit2
+  Edit2,
+  Gift,
+  Ticket
 } from 'lucide-react';
 
 interface PersonalDetailsModalProps {
@@ -39,9 +41,12 @@ export const PersonalDetailsModal: React.FC<PersonalDetailsModalProps> = ({
     students,
     toggleStudentVerification,
     verifyAllPersonalStudents,
-    updatePersonalProfile
+    updatePersonalProfile,
+    getRedemptionsForPersonal,
+    markRedemptionDelivered
   } = useData();
   const history = getHistoricalRegistrations(summary.profile.id);
+  const personalRedemptions = getRedemptionsForPersonal(summary.profile.id);
 
   // Alunos vinculados cadastrados por este personal
   const personalStudents = students.filter(s => s.personal_id === summary.profile.id);
@@ -55,8 +60,9 @@ export const PersonalDetailsModal: React.FC<PersonalDetailsModalProps> = ({
     return std.full_name.toLowerCase().includes(q) || (std.phone && std.phone.toLowerCase().includes(q));
   });
 
-  // Aba interna do modal: Relação Atual vs Histórico Completo
-  const [activeTab, setActiveTab] = useState<'current' | 'history'>('current');
+  // Aba interna do modal: Relação Atual vs Histórico Completo vs Vouchers
+  const [activeTab, setActiveTab] = useState<'current' | 'history' | 'benefits'>('current');
+  const [deliveringVoucherId, setDeliveringVoucherId] = useState<string | null>(null);
   const [selectedHistoricalReg, setSelectedHistoricalReg] = useState<MonthlyRegistration | null>(null);
 
   const [editingContact, setEditingContact] = useState(false);
@@ -266,6 +272,16 @@ export const PersonalDetailsModal: React.FC<PersonalDetailsModalProps> = ({
           >
             Histórico Mensal ({history.length} Competências)
           </button>
+          <button
+            onClick={() => setActiveTab('benefits')}
+            className={`py-2 px-4 text-xs font-bold border-b-2 transition ${
+              activeTab === 'benefits'
+                ? 'border-gold-500 text-gold-700'
+                : 'border-transparent text-gray-400 hover:text-gray-700'
+            }`}
+          >
+            Vouchers & Benefícios ({personalRedemptions.length})
+          </button>
         </div>
 
         {/* Conteúdo da Aba 1: Relação Atual */}
@@ -415,6 +431,69 @@ export const PersonalDetailsModal: React.FC<PersonalDetailsModalProps> = ({
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Conteúdo da Aba 3: Vouchers & Benefícios */}
+        {activeTab === 'benefits' && (
+          <div className="space-y-3">
+            {personalRedemptions.length === 0 ? (
+              <p className="text-xs text-gray-400 py-6 text-center">
+                Nenhum benefício ou voucher resgatado por este personal até o momento.
+              </p>
+            ) : (
+              <div className="divide-y divide-gray-100 border border-gray-100 rounded-2xl overflow-hidden">
+                {personalRedemptions.map(v => (
+                  <div key={v.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50/50">
+                    <div className="flex items-start sm:items-center gap-3">
+                      <span className="font-mono font-black text-xs text-gray-900 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200 shrink-0">
+                        {v.code}
+                      </span>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-xs font-extrabold text-gray-900">{v.reward_title}</p>
+                          {v.is_recurrent ? (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                              🔄 Recorrente ({formatCompetenceLabel(v.reference_month)})
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
+                              🌟 Conquista Única
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-gray-500 mt-0.5">
+                          Resgatado em {formatDateTime(v.created_at)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-end sm:self-center">
+                      {v.status === 'delivered' ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Entregue {v.delivered_at ? `(${formatDateTime(v.delivered_at)})` : ''}</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={deliveringVoucherId === v.id}
+                          onClick={async () => {
+                            setDeliveringVoucherId(v.id);
+                            await markRedemptionDelivered(v.id);
+                            setDeliveringVoucherId(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs transition cursor-pointer disabled:opacity-50"
+                        >
+                          <Check className="w-3 h-3 stroke-[3]" />
+                          <span>{deliveringVoucherId === v.id ? 'Entregando...' : 'Marcar Entregue'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

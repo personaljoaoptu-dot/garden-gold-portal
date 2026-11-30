@@ -88,6 +88,22 @@ db.exec(`
     UNIQUE(registration_id, student_id),
     FOREIGN KEY(registration_id) REFERENCES monthly_registrations(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS benefit_redemptions (
+    id TEXT PRIMARY KEY,
+    personal_id TEXT NOT NULL,
+    personal_name TEXT,
+    personal_cref TEXT,
+    tier_id TEXT NOT NULL,
+    reward_title TEXT NOT NULL,
+    code TEXT NOT NULL UNIQUE,
+    reference_month TEXT NOT NULL,
+    is_recurrent INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    delivered_at TEXT,
+    FOREIGN KEY(personal_id) REFERENCES profiles(id) ON DELETE CASCADE
+  );
 `);
 
 // Migrações e Colunas Adicionais (Segurança e Finanças)
@@ -540,6 +556,95 @@ app.post('/api/send_reminder_email', (req, res) => {
   const { to, personal_name, subject, body } = req.body;
   console.log(`[E-mail de Cobrança] Enviado para ${personal_name} <${to}>: Assunto "${subject}"`);
   res.json({ success: true, timestamp: new Date().toISOString() });
+});
+
+// Resgates de Benefícios & Vouchers
+app.get('/api/benefit_redemptions', (req, res) => {
+  const { personal_id } = req.query;
+  let query = 'SELECT * FROM benefit_redemptions';
+  let params = [];
+  if (personal_id) {
+    query += ' WHERE personal_id = ?';
+    params.push(personal_id);
+  }
+  query += ' ORDER BY created_at DESC';
+  const redemptions = db.prepare(query).all(...params);
+  res.json(redemptions.map(r => ({
+    ...r,
+    is_recurrent: Boolean(r.is_recurrent)
+  })));
+});
+
+app.post('/api/benefit_redemptions', (req, res) => {
+  const { id, personal_id, personal_name, personal_cref, tier_id, reward_title, code, reference_month, is_recurrent } = req.body;
+  if (!personal_id || !tier_id || !code || !reward_title) {
+    return res.status(400).json({ success: false, error: 'Dados incompletos para resgate.' });
+  }
+
+  if (is_recurrent) {
+    const existing = db.prepare('SELECT id FROM benefit_redemptions WHERE personal_id = ? AND tier_id = ? AND reference_month = ?').get(personal_id, tier_id, reference_month);
+    if (existing) {
+      return res.status(409).json({ success: false, error: 'Este benefício já foi resgatado neste mês.' });
+    }
+  } else {
+    const existing = db.prepare('SELECT id FROM benefit_redemptions WHERE personal_id = ? AND tier_id = ?').get(personal_id, tier_id);
+    if (existing) {
+      return res.status(409).json({ success: false, error: 'Este benefício de conquista única já foi resgatado anteriormente.' });
+    }
+  }
+
+  const redId = id || `red-${Date.now()}`;
+  const now = new Date().toISOString();
+
+  const insert = db.prepare(`
+    INSERT INTO benefit_redemptions (id, personal_id, personal_name, personal_cref, tier_id, reward_title, code, reference_month, is_recurrent, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+  `);
+
+  insert.run(
+    redId,
+    personal_id,
+    personal_name || null,
+    personal_cref || null,
+    tier_id,
+    reward_title,
+    code,
+    reference_month,
+    is_recurrent ? 1 : 0,
+    now
+  );
+
+  const redemption = {
+    id: redId,
+    personal_id,
+    personal_name,
+    personal_cref,
+    tier_id,
+    reward_title,
+    code,
+    reference_month,
+    is_recurrent: Boolean(is_recurrent),
+    status: 'pending',
+    created_at: now
+  };
+
+  res.status(201).json({ success: true, redemption });
+});
+
+app.put('/api/benefit_redemptions/:id/deliver', (req, res) => {
+  const { id } = req.params;
+  const now = new Date().toISOString();
+
+  const info = db.prepare(`
+    UPDATE benefit_redemptions
+    SET status = 'delivered', delivered_at = ?
+    WHERE id = ? OR code = ?
+  `).run(now, id, id);
+
+  if (info.changes > 0) {
+    return res.json({ success: true, delivered_at: now });
+  }
+  res.status(404).json({ success: false, error: 'Voucher não encontrado.' });
 });
 
 // Reset para dados de fábrica
