@@ -63,7 +63,7 @@ export const EvoVoucherPoolManager: React.FC<EvoVoucherPoolManagerProps> = ({
       const extraMsg = extras.length > 0 ? ` (${extras.join(', ')} ignorado(s))` : '';
       setFeedback({
         type: 'success',
-        text: `${addedCount} voucher(s) EVO importado(s) e salvo(s) no estoque!${extraMsg}`
+        text: `${addedCount} voucher(s) importado(s) e salvo(s) no estoque!${extraMsg}`
       });
       setPasteText('');
     } else {
@@ -94,10 +94,10 @@ export const EvoVoucherPoolManager: React.FC<EvoVoucherPoolManagerProps> = ({
         await applyImported(extracted);
       }
     } catch (err) {
-      console.error('Erro ao ler arquivo EVO:', err);
+      console.error('Erro ao ler arquivo de vouchers:', err);
       setFeedback({
         type: 'warning',
-        text: 'Não foi possível ler este arquivo. Tente exportar como .xlsx, .csv ou .txt da EVO.'
+        text: 'Não foi possível ler este arquivo. Tente exportar como .xlsx, .csv ou .txt.'
       });
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -119,12 +119,12 @@ export const EvoVoucherPoolManager: React.FC<EvoVoucherPoolManagerProps> = ({
 
   return (
     <div className={`p-3 rounded-xl border ${borderClass} space-y-2.5`}>
-      {/* Linha Principal do Estoque EVO */}
+      {/* Linha Principal do Estoque de Vouchers */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-gray-800">
             <Ticket className="w-3.5 h-3.5 text-amber-600" />
-            <span>Estoque de Vouchers EVO:</span>
+            <span>Estoque de Vouchers:</span>
           </span>
 
           {availableCodes.length > 0 ? (
@@ -135,7 +135,7 @@ export const EvoVoucherPoolManager: React.FC<EvoVoucherPoolManagerProps> = ({
           ) : (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black">
               <AlertTriangle className="w-3 h-3 text-amber-700" />
-              <span>0 disponíveis — importe códigos da EVO</span>
+              <span>0 disponíveis — importe códigos</span>
             </span>
           )}
 
@@ -166,7 +166,7 @@ export const EvoVoucherPoolManager: React.FC<EvoVoucherPoolManagerProps> = ({
             className="px-2.5 py-1 rounded-lg bg-garden-dark hover:bg-garden-black text-gold-400 text-[11px] font-extrabold inline-flex items-center gap-1 transition cursor-pointer"
           >
             <Upload className="w-3 h-3" />
-            <span>{showImport ? 'Fechar Importação' : 'Importar da EVO'}</span>
+            <span>{showImport ? 'Fechar Importação' : 'Importar Vouchers'}</span>
           </button>
         </div>
       </div>
@@ -197,10 +197,10 @@ export const EvoVoucherPoolManager: React.FC<EvoVoucherPoolManagerProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-gray-200">
             <div>
               <p className="text-xs font-extrabold text-gray-800">
-                Importar Vouchers Gerados na EVO
+                Importar Códigos de Vouchers
               </p>
               <p className="text-[11px] text-gray-500">
-                Envie a planilha/CSV exportada pela EVO ou cole os códigos diretamente abaixo (1 por linha).
+                Envie a planilha/CSV com os vouchers gerados ou cole os códigos diretamente abaixo (1 por linha).
               </p>
             </div>
 
@@ -225,13 +225,13 @@ export const EvoVoucherPoolManager: React.FC<EvoVoucherPoolManagerProps> = ({
 
           <div className="space-y-2">
             <label className="block text-[11px] font-bold text-gray-600">
-              Ou cole a lista de códigos da EVO (um por linha ou separados por vírgula):
+              Ou cole a lista de códigos (um por linha ou separados por vírgula):
             </label>
             <textarea
               rows={3}
               value={pasteText}
               onChange={e => setPasteText(e.target.value)}
-              placeholder={'EVO-BIO-9012\nEVO-BIO-9013\nEVO-BIO-9014'}
+              placeholder={'VOUCHER-9012\nVOUCHER-9013\nVOUCHER-9014'}
               className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white font-mono text-xs text-gray-800 outline-none focus:ring-2 focus:ring-gold-500"
             />
             <div className="flex justify-end">

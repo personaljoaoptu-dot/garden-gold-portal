@@ -337,7 +337,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (availablePool.length === 0) {
       return {
         success: false,
-        error: 'Estoque de vouchers EVO esgotado para este benefício. Avise a recepção da academia para importar novos códigos.'
+        error: 'Estoque de vouchers esgotado para este benefício. Avise a recepção da academia para disponibilizar novos códigos.'
       };
     }
 
@@ -387,7 +387,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return {
       success: false,
-      error: 'Todos os vouchers EVO disponíveis acabaram de ser resgatados. Solicite reposição à recepção.'
+      error: 'Todos os vouchers disponíveis acabaram de ser resgatados. Solicite reposição à recepção.'
     };
   };
 

@@ -334,7 +334,7 @@ export const PersonalUnifiedView: React.FC = () => {
             <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between gap-2 bg-white/90 sm:bg-transparent p-3 sm:p-0 rounded-2xl border sm:border-0 border-emerald-200 shrink-0">
               <div className="text-left sm:text-right">
                 <span className="text-[10px] font-bold uppercase text-gray-400 block">
-                  Seu Voucher EVO
+                  Seu Código de Voucher
                 </span>
                 <span className="font-mono font-black text-base text-garden-dark tracking-wider">
                   {welcomeVoucher.code}
@@ -360,7 +360,7 @@ export const PersonalUnifiedView: React.FC = () => {
                 Presente de Boas-Vindas: {welcomeBenefit.title}
               </p>
               <p className="text-[11px] text-amber-800/90 mt-0.5">
-                Aguardando a recepção liberar novos vouchers EVO. Assim que um novo lote for importado, seu código aparecerá automaticamente aqui!
+                Aguardando a recepção liberar novos vouchers. Assim que um novo lote for disponibilizado, seu código aparecerá automaticamente aqui!
               </p>
             </div>
           </div>
@@ -591,19 +591,19 @@ export const PersonalUnifiedView: React.FC = () => {
                               <Gift className="w-4 h-4 text-garden-black" />
                               <span>
                                 {redeemingTierId === tier.id
-                                  ? 'Liberando Voucher EVO...'
-                                  : '🎁 Resgatar Benefício (Retirar Voucher EVO)'}
+                                  ? 'Liberando Voucher...'
+                                  : '🎁 Resgatar Benefício (Retirar Voucher)'}
                               </span>
                             </button>
                             <p className="text-[10px] text-gray-400 text-center mt-1">
-                              Retire seu código EVO para apresentar direto na recepção
+                              Retire seu código para apresentar direto na recepção
                             </p>
                           </div>
                         ) : (
                           <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-center">
                             <span className="text-[11px] font-bold text-amber-900 flex items-center justify-center gap-1.5">
                               <Clock className="w-3.5 h-3.5 text-amber-600" />
-                              <span>Meta atingida! Aguardando reposição de vouchers EVO na recepção</span>
+                              <span>Meta atingida! Aguardando reposição de vouchers na recepção</span>
                             </span>
                           </div>
                         )
@@ -881,16 +881,16 @@ export const PersonalUnifiedView: React.FC = () => {
               </p>
             </div>
 
-            {/* Cartão de Código do Voucher EVO */}
+            {/* Cartão de Código do Voucher */}
             <div className="p-5 rounded-2xl bg-gray-900 text-white relative shadow-xl border border-gray-800">
               <div className="text-[10px] uppercase font-bold tracking-wider text-gray-400 mb-1">
-                Código do Voucher EVO (Resgate na Recepção)
+                Código do Voucher (Resgate na Recepção)
               </div>
               <div className="font-mono font-black text-2xl sm:text-3xl tracking-widest text-gold-400 select-all my-2">
                 {activeVoucher.code}
               </div>
               <p className="text-[11px] text-gray-400">
-                Apresente este código na recepção para resgate direto no sistema EVO
+                Apresente este código na recepção para resgatar seu benefício
               </p>
 
               <button

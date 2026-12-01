@@ -331,11 +331,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   Recepção • Validação & Entrega de Benefícios
                 </h3>
                 <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
-                  Integração Vouchers EVO
+                  Vouchers Garden Gold
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                Os códigos abaixo são os vouchers importados da EVO. Copie para dar baixa direto na EVO e clique em Marcar Entregue.
+                Os códigos abaixo são os vouchers importados e distribuídos aos personais. Clique no código para copiar e marque como entregue após o resgate.
               </p>
             </div>
           </div>
@@ -540,7 +540,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => handleCopyEvoCode(item.code)}
-                        title="Copiar código para colar na EVO"
+                        title="Copiar código do voucher"
                         className="inline-flex items-center gap-1.5 font-mono font-black text-xs text-gray-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-200 shrink-0 transition cursor-pointer"
                       >
                         <span>{item.code}</span>
