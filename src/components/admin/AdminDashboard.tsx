@@ -23,7 +23,8 @@ import {
   Check,
   Search,
   Sparkles,
-  AlertCircle
+  AlertCircle,
+  Copy
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -50,7 +51,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [voucherSearched, setVoucherSearched] = useState(false);
   const [voucherFilter, setVoucherFilter] = useState<'all' | 'pending' | 'delivered'>('all');
   const [deliveringId, setDeliveringId] = useState<string | null>(null);
+  const [copiedVoucherCode, setCopiedVoucherCode] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
+
+  const handleCopyEvoCode = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedVoucherCode(code);
+    setTimeout(() => setCopiedVoucherCode(null), 1800);
+  };
 
   const pendingRedemptionsCount = redemptions.filter(r => r.status === 'pending').length;
   const deliveredRedemptionsCount = redemptions.filter(r => r.status === 'delivered').length;
@@ -323,11 +331,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   Recepção • Validação & Entrega de Benefícios
                 </h3>
                 <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
-                  Vouchers Garden Gold
+                  Integração Vouchers EVO
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                Digite o código apresentado pelo personal trainer na recepção para validar e registrar a entrega do prêmio.
+                Os códigos abaixo são os vouchers importados da EVO. Copie para dar baixa direto na EVO e clique em Marcar Entregue.
               </p>
             </div>
           </div>
@@ -529,9 +537,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     className="py-3 px-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50 rounded-xl transition"
                   >
                     <div className="flex items-start sm:items-center gap-3">
-                      <span className="font-mono font-black text-xs text-gray-900 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200 shrink-0">
-                        {item.code}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyEvoCode(item.code)}
+                        title="Copiar código para colar na EVO"
+                        className="inline-flex items-center gap-1.5 font-mono font-black text-xs text-gray-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-200 shrink-0 transition cursor-pointer"
+                      >
+                        <span>{item.code}</span>
+                        {copiedVoucherCode === item.code ? (
+                          <Check className="w-3 h-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3 h-3 text-amber-700" />
+                        )}
+                      </button>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="text-xs font-extrabold text-gray-900">{item.reward_title}</p>

@@ -60,12 +60,14 @@ export interface BenefitTier {
   reward: string;
   description?: string;
   is_recurrent?: boolean; // true = recorrente a cada mês/competência; false = resgate único / boas-vindas
+  voucher_codes?: string[]; // Estoque de códigos de vouchers importados da EVO
 }
 
 export interface WelcomeBenefitConfig {
   enabled: boolean;
   title: string;
   description: string;
+  voucher_codes?: string[]; // Estoque de códigos de vouchers importados da EVO
 }
 
 export interface BenefitRedemption {

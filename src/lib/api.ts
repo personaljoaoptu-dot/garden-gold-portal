@@ -635,6 +635,9 @@ export const api = {
       if (!error && inserted) {
         return { success: true, redemption: inserted as BenefitRedemption };
       }
+      if (error && (error.code === '23505' || String(error.message || '').toLowerCase().includes('duplicate'))) {
+        return { success: false, error: 'CODE_ALREADY_USED' };
+      }
     }
 
     try {

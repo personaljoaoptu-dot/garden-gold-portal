@@ -22,14 +22,20 @@ import { DEFAULT_EMAIL_SUBJECT, DEFAULT_EMAIL_TEMPLATE, formatEmailReminder } fr
 import { BenefitTier, WelcomeBenefitConfig } from '../../types';
 import {
   DEFAULT_BENEFITS_RULES,
+  WELCOME_TIER_ID,
   parseBenefitsRules,
   parseWelcomeBenefit,
   serializeBenefitsConfig
 } from '../../utils/benefitsUtils';
 import { formatCompetenceLabel, getCurrentCompetence } from '../../utils/dateUtils';
+import { EvoVoucherPoolManager } from './EvoVoucherPoolManager';
 
 export const SettingsView: React.FC = () => {
-  const { settings, updateSettings } = useData();
+  const { settings, redemptions, updateSettings } = useData();
+
+  const alreadyUsedVoucherCodes = new Set(
+    redemptions.map(r => r.code.trim().toUpperCase())
+  );
 
   const [activeSubTab, setActiveSubTab] = useState<'period' | 'whatsapp' | 'email' | 'benefits'>('period');
   const [activeComp, setActiveComp] = useState(settings.active_competence);
@@ -123,6 +129,24 @@ export const SettingsView: React.FC = () => {
     setBenefitsRules(prev =>
       prev.map((r, i) => (i === index ? { ...r, [field]: value } : r))
     );
+  };
+
+  const handleUpdateTierVouchers = async (index: number, nextCodes: string[]) => {
+    const nextRules = benefitsRules.map((r, i) =>
+      i === index ? { ...r, voucher_codes: nextCodes } : r
+    );
+    setBenefitsRules(nextRules);
+    await updateSettings({
+      benefits_rules: serializeBenefitsConfig(nextRules, welcomeBenefit)
+    });
+  };
+
+  const handleUpdateWelcomeVouchers = async (nextCodes: string[]) => {
+    const nextWelcome = { ...welcomeBenefit, voucher_codes: nextCodes };
+    setWelcomeBenefit(nextWelcome);
+    await updateSettings({
+      benefits_rules: serializeBenefitsConfig(benefitsRules, nextWelcome)
+    });
   };
 
   const handleRemoveBenefitRule = (index: number) => {
@@ -691,31 +715,41 @@ export const SettingsView: React.FC = () => {
               </div>
 
               {welcomeBenefit.enabled && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-emerald-200/70">
-                  <div>
-                    <label className="block text-[11px] font-bold text-emerald-950 mb-1">
-                      Nome do Benefício de Boas-Vindas *
-                    </label>
-                    <input
-                      type="text"
-                      value={welcomeBenefit.title}
-                      onChange={e => setWelcomeBenefit(prev => ({ ...prev, title: e.target.value }))}
-                      placeholder="Ex: Bioimpedância Gratuita"
-                      className="w-full px-3.5 py-2 bg-white border border-emerald-200 focus:border-emerald-500 rounded-xl text-xs font-bold text-gray-900 focus:outline-hidden"
-                    />
+                <div className="space-y-3 pt-3 border-t border-emerald-200/70">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-emerald-950 mb-1">
+                        Nome do Benefício de Boas-Vindas *
+                      </label>
+                      <input
+                        type="text"
+                        value={welcomeBenefit.title}
+                        onChange={e => setWelcomeBenefit(prev => ({ ...prev, title: e.target.value }))}
+                        placeholder="Ex: Bioimpedância Gratuita"
+                        className="w-full px-3.5 py-2 bg-white border border-emerald-200 focus:border-emerald-500 rounded-xl text-xs font-bold text-gray-900 focus:outline-hidden"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-emerald-950 mb-1">
+                        Mensagem / Instruções para o Personal
+                      </label>
+                      <input
+                        type="text"
+                        value={welcomeBenefit.description}
+                        onChange={e => setWelcomeBenefit(prev => ({ ...prev, description: e.target.value }))}
+                        placeholder="Ex: Apresente o código na recepção para agendar sua avaliação"
+                        className="w-full px-3.5 py-2 bg-white border border-emerald-200 focus:border-emerald-500 rounded-xl text-xs text-gray-800 focus:outline-hidden"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-emerald-950 mb-1">
-                      Mensagem / Instruções para o Personal
-                    </label>
-                    <input
-                      type="text"
-                      value={welcomeBenefit.description}
-                      onChange={e => setWelcomeBenefit(prev => ({ ...prev, description: e.target.value }))}
-                      placeholder="Ex: Apresente o código na recepção para agendar sua avaliação"
-                      className="w-full px-3.5 py-2 bg-white border border-emerald-200 focus:border-emerald-500 rounded-xl text-xs text-gray-800 focus:outline-hidden"
-                    />
-                  </div>
+
+                  <EvoVoucherPoolManager
+                    codes={welcomeBenefit.voucher_codes || []}
+                    distributedCount={redemptions.filter(r => r.tier_id === WELCOME_TIER_ID).length}
+                    alreadyUsedCodes={alreadyUsedVoucherCodes}
+                    onChangeCodes={handleUpdateWelcomeVouchers}
+                    accent="emerald"
+                  />
                 </div>
               )}
             </div>
@@ -912,6 +946,15 @@ export const SettingsView: React.FC = () => {
                           </select>
                         </div>
                       </div>
+
+                      {/* Estoque de Vouchers EVO desta Meta */}
+                      <EvoVoucherPoolManager
+                        codes={rule.voucher_codes || []}
+                        distributedCount={redemptions.filter(r => r.tier_id === rule.id).length}
+                        alreadyUsedCodes={alreadyUsedVoucherCodes}
+                        onChangeCodes={(nextCodes) => handleUpdateTierVouchers(idx, nextCodes)}
+                        accent="amber"
+                      />
                     </div>
                   ))}
                 </div>

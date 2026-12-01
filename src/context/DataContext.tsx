@@ -9,7 +9,12 @@ import {
   BenefitRedemption,
   BenefitTier
 } from '../types';
-import { generateRedemptionCode } from '../utils/benefitsUtils';
+import {
+  WELCOME_TIER_ID,
+  parseBenefitsRules,
+  parseWelcomeBenefit,
+  serializeBenefitsConfig
+} from '../utils/benefitsUtils';
 import { getCurrentCompetence } from '../utils/dateUtils';
 import { useAuth } from './AuthContext';
 import { api } from '../lib/api';
@@ -312,22 +317,78 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const activeUser = targetPersonal || user;
     if (!activeUser) return { success: false, error: 'Usuário não autenticado.' };
 
-    const code = generateRedemptionCode(tier.reward);
-    const res = await api.createRedemption({
-      personal_id: activeUser.id,
-      personal_name: activeUser.full_name,
-      personal_cref: activeUser.cref,
-      tier_id: tier.id,
-      reward_title: tier.reward,
-      code,
-      reference_month: competence,
-      is_recurrent: tier.is_recurrent !== false
-    });
+    // Busca sempre o estoque mais recente do banco + todos os códigos já usados para evitar duplicidade
+    const [latestSettings, allRedemptions] = await Promise.all([
+      api.getSettings(),
+      api.getRedemptions()
+    ]);
 
-    if (res.success && res.redemption) {
-      setRedemptions(prev => [res.redemption!, ...prev]);
+    const latestTiers = parseBenefitsRules(latestSettings.benefits_rules);
+    const latestWelcome = parseWelcomeBenefit(latestSettings.benefits_rules);
+    const usedCodes = new Set(allRedemptions.map(r => r.code.trim().toUpperCase()));
+
+    const isWelcome = tier.id === WELCOME_TIER_ID;
+    const rawPool = isWelcome
+      ? (latestWelcome.voucher_codes || [])
+      : (latestTiers.find(t => t.id === tier.id)?.voucher_codes || []);
+
+    const availablePool = rawPool.filter(c => !usedCodes.has(c.trim().toUpperCase()));
+
+    if (availablePool.length === 0) {
+      return {
+        success: false,
+        error: 'Estoque de vouchers EVO esgotado para este benefício. Avise a recepção da academia para importar novos códigos.'
+      };
     }
-    return res;
+
+    // Tenta alocar o primeiro código EVO disponível (com retry seguro em caso de acesso simultâneo)
+    for (let i = 0; i < availablePool.length; i++) {
+      const candidateCode = availablePool[i];
+      const res = await api.createRedemption({
+        personal_id: activeUser.id,
+        personal_name: activeUser.full_name,
+        personal_cref: activeUser.cref,
+        tier_id: tier.id,
+        reward_title: tier.reward,
+        code: candidateCode,
+        reference_month: competence,
+        is_recurrent: tier.is_recurrent !== false
+      });
+
+      if (res.success && res.redemption) {
+        // Remove o código consumido (e quaisquer já usados) do estoque EVO deste benefício
+        const remainingPool = availablePool.filter(
+          c => c.trim().toUpperCase() !== candidateCode.trim().toUpperCase()
+        );
+        const updatedWelcome = isWelcome
+          ? { ...latestWelcome, voucher_codes: remainingPool }
+          : latestWelcome;
+        const updatedTiers = isWelcome
+          ? latestTiers
+          : latestTiers.map(t => (t.id === tier.id ? { ...t, voucher_codes: remainingPool } : t));
+
+        const serialized = serializeBenefitsConfig(updatedTiers, updatedWelcome);
+        await api.updateSettings({ benefits_rules: serialized });
+        setSettings(prev => ({
+          ...prev,
+          benefits_rules: serialized,
+          updated_at: new Date().toISOString()
+        }));
+        setRedemptions(prev => [res.redemption!, ...prev]);
+        return res;
+      }
+
+      if (res.error === 'CODE_ALREADY_USED') {
+        continue; // tenta o próximo código EVO disponível na fila
+      }
+
+      return res;
+    }
+
+    return {
+      success: false,
+      error: 'Todos os vouchers EVO disponíveis acabaram de ser resgatados. Solicite reposição à recepção.'
+    };
   };
 
   const markRedemptionDelivered = async (idOrCode: string): Promise<boolean> => {
