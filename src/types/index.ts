@@ -62,6 +62,12 @@ export interface BenefitTier {
   is_recurrent?: boolean; // true = recorrente a cada mês/competência; false = resgate único / boas-vindas
 }
 
+export interface WelcomeBenefitConfig {
+  enabled: boolean;
+  title: string;
+  description: string;
+}
+
 export interface BenefitRedemption {
   id: string;
   personal_id: string;

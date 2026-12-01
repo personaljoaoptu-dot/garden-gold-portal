@@ -432,13 +432,13 @@ export const api = {
       const { data } = await supabase.from('system_settings').select('*').limit(1).maybeSingle();
       if (data) {
         let rules = data.benefits_rules;
-        if (Array.isArray(rules)) {
+        if (rules !== null && typeof rules === 'object') {
           rules = JSON.stringify(rules);
         } else if (typeof rules === 'string') {
           // Normaliza caso tenha sido salvo como string JSON dentro de JSONB
           try {
             const parsed = JSON.parse(rules);
-            if (Array.isArray(parsed)) {
+            if (parsed !== null && typeof parsed === 'object') {
               rules = JSON.stringify(parsed);
             }
           } catch {
@@ -478,11 +478,11 @@ export const api = {
         ...settings,
         updated_at: new Date().toISOString()
       };
-      // Se benefits_rules vier como string JSON, converte para array JSON real para o JSONB do Supabase
+      // Se benefits_rules vier como string JSON, converte para JSON real (array ou objeto) para o JSONB do Supabase
       if (typeof payload.benefits_rules === 'string') {
         try {
           const parsed = JSON.parse(payload.benefits_rules);
-          if (Array.isArray(parsed)) {
+          if (parsed !== null && typeof parsed === 'object') {
             payload.benefits_rules = parsed;
           }
         } catch {

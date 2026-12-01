@@ -1,4 +1,12 @@
-import { BenefitTier } from '../types';
+import { BenefitTier, WelcomeBenefitConfig } from '../types';
+
+export const WELCOME_TIER_ID = 'welcome-signup';
+
+export const DEFAULT_WELCOME_BENEFIT: WelcomeBenefitConfig = {
+  enabled: true,
+  title: 'Bioimpedância Gratuita',
+  description: 'Presente de boas-vindas Garden Gold no seu primeiro cadastro! Apresente este código na recepção para agendar sua avaliação de bioimpedância.'
+};
 
 export const DEFAULT_BENEFITS_RULES: BenefitTier[] = [
   {
@@ -31,19 +39,30 @@ export const DEFAULT_BENEFITS_RULES: BenefitTier[] = [
   }
 ];
 
-export function parseBenefitsRules(raw?: string | BenefitTier[] | null): BenefitTier[] {
-  if (raw === undefined || raw === null || raw === '') return DEFAULT_BENEFITS_RULES;
-  try {
-    let parsed: unknown = raw;
-    // Se vier como string JSON (ou string duplamente serializada do JSONB)
-    while (typeof parsed === 'string') {
-      const trimmed = parsed.trim();
-      if (!trimmed) return DEFAULT_BENEFITS_RULES;
-      parsed = JSON.parse(trimmed);
-    }
+function unwrapRawJson(raw?: string | BenefitTier[] | Record<string, any> | null): unknown {
+  if (raw === undefined || raw === null || raw === '') return null;
+  let parsed: unknown = raw;
+  while (typeof parsed === 'string') {
+    const trimmed = parsed.trim();
+    if (!trimmed) return null;
+    parsed = JSON.parse(trimmed);
+  }
+  return parsed;
+}
 
-    if (Array.isArray(parsed)) {
-      return parsed
+export function parseBenefitsRules(raw?: string | BenefitTier[] | Record<string, any> | null): BenefitTier[] {
+  try {
+    const parsed = unwrapRawJson(raw);
+    if (parsed === null) return DEFAULT_BENEFITS_RULES;
+
+    const list = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === 'object' && Array.isArray((parsed as any).tiers)
+      ? (parsed as any).tiers
+      : null;
+
+    if (list) {
+      return list
         .map((t: any, idx: number) => ({
           id: t.id || `tier-${idx + 1}`,
           min_students: Number(t.min_students ?? t.minStudents ?? 0),
@@ -51,12 +70,36 @@ export function parseBenefitsRules(raw?: string | BenefitTier[] | null): Benefit
           description: t.description ? String(t.description) : '',
           is_recurrent: t.is_recurrent !== undefined ? Boolean(t.is_recurrent) : true
         }))
-        .sort((a, b) => Number(a.min_students) - Number(b.min_students));
+        .sort((a: BenefitTier, b: BenefitTier) => Number(a.min_students) - Number(b.min_students));
     }
   } catch (e) {
     console.error('Erro ao decodificar regras de benefícios:', e);
   }
   return DEFAULT_BENEFITS_RULES;
+}
+
+export function parseWelcomeBenefit(raw?: string | BenefitTier[] | Record<string, any> | null): WelcomeBenefitConfig {
+  try {
+    const parsed = unwrapRawJson(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && (parsed as any).welcome) {
+      const w = (parsed as any).welcome;
+      return {
+        enabled: w.enabled !== undefined ? Boolean(w.enabled) : DEFAULT_WELCOME_BENEFIT.enabled,
+        title: typeof w.title === 'string' && w.title.trim() ? w.title : DEFAULT_WELCOME_BENEFIT.title,
+        description: typeof w.description === 'string' ? w.description : DEFAULT_WELCOME_BENEFIT.description
+      };
+    }
+  } catch (e) {
+    console.error('Erro ao decodificar benefício de boas-vindas:', e);
+  }
+  return DEFAULT_WELCOME_BENEFIT;
+}
+
+export function serializeBenefitsConfig(tiers: BenefitTier[], welcome: WelcomeBenefitConfig): string {
+  return JSON.stringify({
+    tiers,
+    welcome
+  });
 }
 
 export function generateRedemptionCode(rewardTitle: string): string {

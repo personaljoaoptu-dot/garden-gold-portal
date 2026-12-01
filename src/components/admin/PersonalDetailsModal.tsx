@@ -454,7 +454,11 @@ export const PersonalDetailsModal: React.FC<PersonalDetailsModalProps> = ({
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="text-xs font-extrabold text-gray-900">{v.reward_title}</p>
-                          {v.is_recurrent ? (
+                          {v.tier_id === 'welcome-signup' ? (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              🎁 Boas-Vindas (1º Cadastro)
+                            </span>
+                          ) : v.is_recurrent ? (
                             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
                               🔄 Recorrente ({formatCompetenceLabel(v.reference_month)})
                             </span>

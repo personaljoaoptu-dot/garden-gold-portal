@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { formatCompetenceLabel, formatDateTime } from '../../utils/dateUtils';
@@ -23,7 +23,7 @@ import {
   Ticket,
   Copy
 } from 'lucide-react';
-import { parseBenefitsRules } from '../../utils/benefitsUtils';
+import { parseBenefitsRules, parseWelcomeBenefit, WELCOME_TIER_ID } from '../../utils/benefitsUtils';
 import { BenefitRedemption, BenefitTier } from '../../types';
 import { Modal } from '../common/Modal';
 
@@ -32,6 +32,7 @@ export const PersonalUnifiedView: React.FC = () => {
   const {
     students,
     settings,
+    loading,
     redemptions,
     redeemBenefit,
     getCurrentRegistration,
@@ -49,6 +50,39 @@ export const PersonalUnifiedView: React.FC = () => {
   const isBenefitsActive = settings.benefits_enabled === true;
   const isMysteryMode = settings.benefits_mystery_mode !== false;
   const benefitsRules = parseBenefitsRules(settings.benefits_rules);
+  const welcomeBenefit = parseWelcomeBenefit(settings.benefits_rules);
+  const welcomeVoucher = redemptions.find(
+    r => r.personal_id === user?.id && r.tier_id === WELCOME_TIER_ID
+  );
+  const welcomeTriggeredRef = useRef<string | null>(null);
+
+  // Gera automaticamente o voucher de boas-vindas (ex: Bioimpedância) no primeiro acesso do personal
+  useEffect(() => {
+    if (loading || !user || user.role !== 'personal') return;
+    if (!settings.updated_at) return;
+    if (!welcomeBenefit.enabled) return;
+    if (welcomeVoucher) return;
+    if (welcomeTriggeredRef.current === user.id) return;
+
+    welcomeTriggeredRef.current = user.id;
+    const welcomeTier: BenefitTier = {
+      id: WELCOME_TIER_ID,
+      min_students: 0,
+      reward: welcomeBenefit.title,
+      description: welcomeBenefit.description,
+      is_recurrent: false
+    };
+
+    redeemBenefit(welcomeTier, settings.active_competence).then(res => {
+      if (res.success && res.redemption) {
+        confetti({
+          particleCount: 70,
+          spread: 65,
+          origin: { y: 0.6 }
+        });
+      }
+    });
+  }, [loading, user?.id, user?.role, settings.updated_at, welcomeBenefit.enabled, welcomeVoucher]);
   const activeStudentCount = isConfirmed
     ? (currentRegistration?.student_count || students.length)
     : students.length;
@@ -250,6 +284,71 @@ export const PersonalUnifiedView: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Presente Automático de Boas-Vindas (Primeiro Cadastro, ex: Bioimpedância) */}
+      {welcomeVoucher && (
+        welcomeVoucher.status === 'delivered' ? (
+          <div className="px-4 py-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-emerald-900 font-bold">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                Presente de Boas-Vindas resgatado: <strong>{welcomeVoucher.reward_title}</strong>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveVoucher(welcomeVoucher)}
+              className="text-[11px] font-extrabold text-emerald-700 hover:text-emerald-900 underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Ticket className="w-3.5 h-3.5" />
+              <span>Ver Comprovante</span>
+            </button>
+          </div>
+        ) : (
+          <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-emerald-50 via-white to-gold-50 border-2 border-emerald-300/90 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-100 border border-emerald-300 text-emerald-700 flex items-center justify-center shrink-0 shadow-2xs">
+                <Gift className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-black uppercase tracking-wider">
+                    <Sparkles className="w-3 h-3 text-emerald-600" />
+                    <span>Presente de Boas-Vindas • 1º Cadastro</span>
+                  </span>
+                </div>
+                <h3 className="text-sm sm:text-base font-black text-gray-900">
+                  {welcomeVoucher.reward_title}
+                </h3>
+                {welcomeBenefit.description && (
+                  <p className="text-xs text-gray-600 max-w-xl">
+                    {welcomeBenefit.description}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between gap-2 bg-white/90 sm:bg-transparent p-3 sm:p-0 rounded-2xl border sm:border-0 border-emerald-200 shrink-0">
+              <div className="text-left sm:text-right">
+                <span className="text-[10px] font-bold uppercase text-gray-400 block">
+                  Seu Código Liberado
+                </span>
+                <span className="font-mono font-black text-base text-garden-dark tracking-wider">
+                  {welcomeVoucher.code}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveVoucher(welcomeVoucher)}
+                className="px-4 py-2 rounded-xl gold-gradient text-garden-black text-xs font-black shadow-gold-sm hover:brightness-105 active:scale-95 transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <Ticket className="w-4 h-4" />
+                <span>Apresentar na Recepção</span>
+              </button>
+            </div>
+          </div>
+        )
+      )}
 
       {/* Programa de Benefícios & Metas (Ocultado quando desativado pelo administrador) */}
       {isBenefitsActive && (

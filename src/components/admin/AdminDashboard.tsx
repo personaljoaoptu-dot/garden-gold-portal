@@ -389,7 +389,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <span className="font-mono font-black text-lg sm:text-xl text-gray-900 bg-white px-3 py-1 rounded-xl border border-amber-200 tracking-wider shadow-2xs">
                       {voucherSearchResult.code}
                     </span>
-                    {voucherSearchResult.is_recurrent ? (
+                    {voucherSearchResult.tier_id === 'welcome-signup' ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
+                        🎁 Boas-Vindas (1º Cadastro)
+                      </span>
+                    ) : voucherSearchResult.is_recurrent ? (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-800">
                         🔄 Recorrente ({formatCompetenceLabel(voucherSearchResult.reference_month)})
                       </span>
@@ -531,7 +535,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="text-xs font-extrabold text-gray-900">{item.reward_title}</p>
-                          {item.is_recurrent ? (
+                          {item.tier_id === 'welcome-signup' ? (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              🎁 Boas-Vindas (1º Cadastro)
+                            </span>
+                          ) : item.is_recurrent ? (
                             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
                               🔄 Recorrente ({formatCompetenceLabel(item.reference_month)})
                             </span>

@@ -19,8 +19,13 @@ import {
 } from 'lucide-react';
 import { DEFAULT_WHATSAPP_TEMPLATE, formatWhatsAppReminder } from '../../utils/whatsappUtils';
 import { DEFAULT_EMAIL_SUBJECT, DEFAULT_EMAIL_TEMPLATE, formatEmailReminder } from '../../utils/emailUtils';
-import { BenefitTier } from '../../types';
-import { DEFAULT_BENEFITS_RULES, parseBenefitsRules } from '../../utils/benefitsUtils';
+import { BenefitTier, WelcomeBenefitConfig } from '../../types';
+import {
+  DEFAULT_BENEFITS_RULES,
+  parseBenefitsRules,
+  parseWelcomeBenefit,
+  serializeBenefitsConfig
+} from '../../utils/benefitsUtils';
 import { formatCompetenceLabel, getCurrentCompetence } from '../../utils/dateUtils';
 
 export const SettingsView: React.FC = () => {
@@ -52,6 +57,9 @@ export const SettingsView: React.FC = () => {
   const [benefitsRules, setBenefitsRules] = useState<BenefitTier[]>(() =>
     parseBenefitsRules(settings.benefits_rules)
   );
+  const [welcomeBenefit, setWelcomeBenefit] = useState<WelcomeBenefitConfig>(() =>
+    parseWelcomeBenefit(settings.benefits_rules)
+  );
   const [benefitsMysteryMode, setBenefitsMysteryMode] = useState<boolean>(
     settings.benefits_mystery_mode !== undefined ? settings.benefits_mystery_mode : true
   );
@@ -71,6 +79,7 @@ export const SettingsView: React.FC = () => {
     setBenefitsEnabled(settings.benefits_enabled !== undefined ? settings.benefits_enabled : true);
     setBenefitsTitle(settings.benefits_title || 'Programa de Benefícios & Metas');
     setBenefitsRules(parseBenefitsRules(settings.benefits_rules));
+    setWelcomeBenefit(parseWelcomeBenefit(settings.benefits_rules));
     setBenefitsMysteryMode(settings.benefits_mystery_mode !== undefined ? settings.benefits_mystery_mode : true);
   }, [settings.updated_at]);
 
@@ -90,7 +99,7 @@ export const SettingsView: React.FC = () => {
       email_reminder_template: emailTemplate,
       benefits_enabled: benefitsEnabled,
       benefits_title: benefitsTitle,
-      benefits_rules: JSON.stringify(benefitsRules),
+      benefits_rules: serializeBenefitsConfig(benefitsRules, welcomeBenefit),
       benefits_mystery_mode: benefitsMysteryMode
     });
 
@@ -638,6 +647,77 @@ export const SettingsView: React.FC = () => {
                   </span>
                 </label>
               </div>
+            </div>
+
+            {/* Benefício Automático de Boas-Vindas (Primeiro Cadastro) */}
+            <div className={`p-4 sm:p-5 rounded-2xl border transition-all space-y-4 ${
+              welcomeBenefit.enabled
+                ? 'bg-emerald-50/70 border-emerald-200 shadow-2xs'
+                : 'bg-gray-50 border-gray-200'
+            }`}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-black text-emerald-950 uppercase tracking-wider">
+                      🎁 Benefício Automático de Boas-Vindas (Primeiro Cadastro)
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      welcomeBenefit.enabled
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                        : 'bg-gray-200 text-gray-600'
+                    }`}>
+                      {welcomeBenefit.enabled ? 'Ativado' : 'Desativado'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-600 max-w-xl">
+                    {welcomeBenefit.enabled
+                      ? 'Todo personal trainer que se cadastrar e entrar no portal recebe automaticamente um voucher exclusivo (1 vez por profissional) para resgatar na recepção — sem precisar atingir meta de alunos.'
+                      : 'Nenhum voucher automático será gerado no primeiro cadastro dos personais.'}
+                  </p>
+                </div>
+
+                <label className="relative inline-flex items-center cursor-pointer select-none shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={welcomeBenefit.enabled}
+                    onChange={e => setWelcomeBenefit(prev => ({ ...prev, enabled: e.target.checked }))}
+                    className="sr-only peer"
+                  />
+                  <div className="w-12 h-6 bg-gray-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600 shadow-inner"></div>
+                  <span className="ml-2.5 text-xs font-bold text-gray-800">
+                    {welcomeBenefit.enabled ? 'Ativo' : 'Inativo'}
+                  </span>
+                </label>
+              </div>
+
+              {welcomeBenefit.enabled && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-emerald-200/70">
+                  <div>
+                    <label className="block text-[11px] font-bold text-emerald-950 mb-1">
+                      Nome do Benefício de Boas-Vindas *
+                    </label>
+                    <input
+                      type="text"
+                      value={welcomeBenefit.title}
+                      onChange={e => setWelcomeBenefit(prev => ({ ...prev, title: e.target.value }))}
+                      placeholder="Ex: Bioimpedância Gratuita"
+                      className="w-full px-3.5 py-2 bg-white border border-emerald-200 focus:border-emerald-500 rounded-xl text-xs font-bold text-gray-900 focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-emerald-950 mb-1">
+                      Mensagem / Instruções para o Personal
+                    </label>
+                    <input
+                      type="text"
+                      value={welcomeBenefit.description}
+                      onChange={e => setWelcomeBenefit(prev => ({ ...prev, description: e.target.value }))}
+                      placeholder="Ex: Apresente o código na recepção para agendar sua avaliação"
+                      className="w-full px-3.5 py-2 bg-white border border-emerald-200 focus:border-emerald-500 rounded-xl text-xs text-gray-800 focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Chave do Modo Curiosidade / Revelação Progressiva (Gamificação Secreta) */}
