@@ -46,7 +46,7 @@ export const PersonalUnifiedView: React.FC = () => {
   const isConfirmed = currentRegistration?.status === 'confirmed';
   const verifiedCount = students.filter(s => s.is_verified).length;
 
-  const isBenefitsActive = settings.benefits_enabled !== false;
+  const isBenefitsActive = settings.benefits_enabled === true;
   const isMysteryMode = settings.benefits_mystery_mode !== false;
   const benefitsRules = parseBenefitsRules(settings.benefits_rules);
   const activeStudentCount = isConfirmed
@@ -275,12 +275,31 @@ export const PersonalUnifiedView: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {(() => {
-              const sorted = [...benefitsRules].sort((a, b) => Number(a.min_students) - Number(b.min_students));
-              let foundFirstUnachieved = false;
+          {benefitsRules.length === 0 ? (
+            <div className="p-5 sm:p-6 rounded-2xl border-2 border-dashed border-amber-300/80 bg-gradient-to-br from-amber-50/60 via-white to-purple-50/40 text-center space-y-2.5">
+              <div className="w-11 h-11 mx-auto rounded-2xl bg-amber-100/90 border border-amber-300 flex items-center justify-center shadow-2xs">
+                <Sparkles className="w-5 h-5 text-amber-700" />
+              </div>
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200 text-[10px] font-black uppercase tracking-wider">
+                  <Lock className="w-3 h-3" />
+                  <span>Em breve • Primeiro Benefício Secreto</span>
+                </span>
+              </div>
+              <h3 className="text-sm font-extrabold text-gray-900">
+                Novas metas e prêmios exclusivos estão sendo preparados!
+              </h3>
+              <p className="text-xs text-gray-500 max-w-md mx-auto leading-relaxed">
+                Qual será o primeiro benefício? Continue mantendo sua lista de alunos atualizada — em breve a coordenação da Garden Gold revelará as metas e recompensas oficiais aqui!
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {(() => {
+                const sorted = [...benefitsRules].sort((a, b) => Number(a.min_students) - Number(b.min_students));
+                let foundFirstUnachieved = false;
 
-              return sorted.map((tier, idx) => {
+                return sorted.map((tier, idx) => {
                 const isUnlocked = activeStudentCount >= tier.min_students;
                 const remaining = Math.max(0, tier.min_students - activeStudentCount);
                 const progressPercent = Math.min(100, Math.round((activeStudentCount / tier.min_students) * 100));
@@ -484,7 +503,8 @@ export const PersonalUnifiedView: React.FC = () => {
                 );
               });
             })()}
-          </div>
+            </div>
+          )}
         </div>
       )}
 

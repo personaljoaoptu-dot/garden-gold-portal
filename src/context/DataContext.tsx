@@ -65,11 +65,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     whatsapp_reminder_template: 'Olá {nome}! Passando para lembrar da atualização da sua lista de alunos de {competencia} no Portal da {academia}. O prazo limite é até o dia {dia_limite}. Qualquer dúvida, conte conosco!',
     email_reminder_subject: '[Garden Gold Academia] Lembrete: Atualização da relação de alunos ({competencia})',
     email_reminder_template: 'Olá {nome}!\n\nPassando para lembrar que o prazo para atualização da sua lista de alunos atendidos referente a {competencia} na {academia} encerra no dia {dia_limite}.\n\nPara atualizar ou confirmar seus alunos, acesse o portal:\n{link_portal}\n\nQualquer dúvida, conte com a coordenação.\n\nAtenciosamente,\nCoordenação • {academia}',
-    benefits_enabled: true,
+    benefits_enabled: false,
     benefits_title: 'Programa de Benefícios & Metas',
-    benefits_rules: '',
-    benefits_mystery_mode: true,
-    updated_at: new Date().toISOString()
+    benefits_rules: '[]',
+    benefits_mystery_mode: false,
+    updated_at: ''
   });
   const [allProfiles, setAllProfiles] = useState<Profile[]>([]);
   const [redemptions, setRedemptions] = useState<BenefitRedemption[]>([]);

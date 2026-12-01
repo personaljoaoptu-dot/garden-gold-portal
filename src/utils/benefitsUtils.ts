@@ -31,14 +31,24 @@ export const DEFAULT_BENEFITS_RULES: BenefitTier[] = [
   }
 ];
 
-export function parseBenefitsRules(raw?: string): BenefitTier[] {
-  if (!raw) return DEFAULT_BENEFITS_RULES;
+export function parseBenefitsRules(raw?: string | BenefitTier[] | null): BenefitTier[] {
+  if (raw === undefined || raw === null || raw === '') return DEFAULT_BENEFITS_RULES;
   try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
+    let parsed: unknown = raw;
+    // Se vier como string JSON (ou string duplamente serializada do JSONB)
+    while (typeof parsed === 'string') {
+      const trimmed = parsed.trim();
+      if (!trimmed) return DEFAULT_BENEFITS_RULES;
+      parsed = JSON.parse(trimmed);
+    }
+
+    if (Array.isArray(parsed)) {
       return parsed
-        .map(t => ({
-          ...t,
+        .map((t: any, idx: number) => ({
+          id: t.id || `tier-${idx + 1}`,
+          min_students: Number(t.min_students ?? t.minStudents ?? 0),
+          reward: String(t.reward || ''),
+          description: t.description ? String(t.description) : '',
           is_recurrent: t.is_recurrent !== undefined ? Boolean(t.is_recurrent) : true
         }))
         .sort((a, b) => Number(a.min_students) - Number(b.min_students));

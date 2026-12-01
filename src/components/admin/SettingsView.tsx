@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useData } from '../../context/DataContext';
 import {
   Calendar,
@@ -54,6 +54,24 @@ export const SettingsView: React.FC = () => {
   const [benefitsMysteryMode, setBenefitsMysteryMode] = useState<boolean>(
     settings.benefits_mystery_mode !== undefined ? settings.benefits_mystery_mode : true
   );
+
+  // Mantém o formulário sincronizado quando settings carrega do Supabase
+  useEffect(() => {
+    if (!settings.updated_at) return;
+    setActiveComp(settings.active_competence);
+    setStartDay(settings.submission_start_day);
+    setEndDay(settings.submission_end_day);
+    setIsOpen(settings.is_period_open);
+    setAcademyName(settings.academy_name);
+    setContactEmail(settings.contact_email);
+    setWhatsappTemplate(settings.whatsapp_reminder_template || DEFAULT_WHATSAPP_TEMPLATE);
+    setEmailSubject(settings.email_reminder_subject || DEFAULT_EMAIL_SUBJECT);
+    setEmailTemplate(settings.email_reminder_template || DEFAULT_EMAIL_TEMPLATE);
+    setBenefitsEnabled(settings.benefits_enabled !== undefined ? settings.benefits_enabled : true);
+    setBenefitsTitle(settings.benefits_title || 'Programa de Benefícios & Metas');
+    setBenefitsRules(parseBenefitsRules(settings.benefits_rules));
+    setBenefitsMysteryMode(settings.benefits_mystery_mode !== undefined ? settings.benefits_mystery_mode : true);
+  }, [settings.updated_at]);
 
   const [savedSuccess, setSavedSuccess] = useState(false);
 
@@ -704,6 +722,16 @@ export const SettingsView: React.FC = () => {
                 </div>
 
                 <div className="space-y-3">
+                  {benefitsRules.length === 0 && (
+                    <div className="p-4 rounded-2xl border-2 border-dashed border-amber-200 bg-amber-50/40 text-center space-y-1">
+                      <p className="text-xs font-extrabold text-amber-900">
+                        Nenhuma meta cadastrada no momento
+                      </p>
+                      <p className="text-[11px] text-gray-500">
+                        Com o módulo ativado e 0 metas cadastradas, o personal verá apenas a aba <strong>"{benefitsTitle}"</strong> com uma mensagem de suspense/em breve para instigar a curiosidade sobre o primeiro benefício.
+                      </p>
+                    </div>
+                  )}
                   {benefitsRules.map((rule, idx) => (
                     <div
                       key={rule.id || idx}
@@ -828,10 +856,29 @@ export const SettingsView: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {(() => {
-                      const sorted = [...benefitsRules].sort((a, b) => Number(a.min_students) - Number(b.min_students));
-                      let foundFirstUnachieved = false;
+                  {benefitsRules.length === 0 ? (
+                    <div className="p-5 rounded-2xl border-2 border-dashed border-amber-300/80 bg-gradient-to-br from-amber-50/60 via-white to-purple-50/40 text-center space-y-2">
+                      <div className="w-10 h-10 mx-auto rounded-2xl bg-amber-100/90 border border-amber-300 flex items-center justify-center shadow-2xs">
+                        <Sparkles className="w-4 h-4 text-amber-700" />
+                      </div>
+                      <div>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200 text-[10px] font-black uppercase tracking-wider">
+                          <Lock className="w-3 h-3" />
+                          <span>Em breve • Primeiro Benefício Secreto</span>
+                        </span>
+                      </div>
+                      <h4 className="text-xs sm:text-sm font-extrabold text-gray-900">
+                        Novas metas e prêmios exclusivos estão sendo preparados!
+                      </h4>
+                      <p className="text-[11px] text-gray-500 max-w-md mx-auto leading-relaxed">
+                        Qual será o primeiro benefício? Continue mantendo sua lista de alunos atualizada — em breve a coordenação da Garden Gold revelará as metas e recompensas oficiais aqui!
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(() => {
+                        const sorted = [...benefitsRules].sort((a, b) => Number(a.min_students) - Number(b.min_students));
+                        let foundFirstUnachieved = false;
 
                       return sorted.slice(0, 4).map((rule, idx) => {
                         const achieved = 11 >= rule.min_students;
@@ -928,7 +975,8 @@ export const SettingsView: React.FC = () => {
                         );
                       });
                     })()}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

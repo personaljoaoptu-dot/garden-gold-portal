@@ -428,8 +428,18 @@ export const api = {
       const { data } = await supabase.from('system_settings').select('*').limit(1).maybeSingle();
       if (data) {
         let rules = data.benefits_rules;
-        if (typeof rules === 'string') {
-          try { rules = JSON.parse(rules); } catch(e) {}
+        if (Array.isArray(rules)) {
+          rules = JSON.stringify(rules);
+        } else if (typeof rules === 'string') {
+          // Normaliza caso tenha sido salvo como string JSON dentro de JSONB
+          try {
+            const parsed = JSON.parse(rules);
+            if (Array.isArray(parsed)) {
+              rules = JSON.stringify(parsed);
+            }
+          } catch {
+            // mantém o valor original
+          }
         }
         return {
           ...data,
@@ -443,10 +453,22 @@ export const api = {
 
   async updateSettings(settings: Partial<SystemSettings>): Promise<boolean> {
     if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.from('system_settings').update({
+      const payload: Record<string, any> = {
         ...settings,
         updated_at: new Date().toISOString()
-      }).eq('id', 'sys-001');
+      };
+      // Se benefits_rules vier como string JSON, converte para array JSON real para o JSONB do Supabase
+      if (typeof payload.benefits_rules === 'string') {
+        try {
+          const parsed = JSON.parse(payload.benefits_rules);
+          if (Array.isArray(parsed)) {
+            payload.benefits_rules = parsed;
+          }
+        } catch {
+          // mantém como está
+        }
+      }
+      const { error } = await supabase.from('system_settings').update(payload).eq('id', 'sys-001');
       return !error;
     }
 
