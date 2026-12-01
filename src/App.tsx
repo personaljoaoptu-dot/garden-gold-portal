@@ -6,6 +6,7 @@ import { Sidebar } from './components/common/Sidebar';
 import { LoginView } from './components/auth/LoginView';
 import { RegisterView } from './components/auth/RegisterView';
 import { PersonalUnifiedView } from './components/personal/PersonalUnifiedView';
+import { PersonalScheduleView } from './components/personal/PersonalScheduleView';
 import { HistoryView } from './components/personal/HistoryView';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { PersonalTrainersList } from './components/admin/PersonalTrainersList';
@@ -63,11 +64,13 @@ const MainLayout: React.FC = () => {
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full transition-all">
-          {/* Telas do Personal Trainer (Super simples: 1 tela principal + Histórico de Meses) */}
+          {/* Telas do Personal Trainer (Lista do Mês + Minha Agenda Privada + Histórico) */}
           {!isAdmin && (
             <>
               {activeTab === 'personal-history' ? (
                 <HistoryView />
+              ) : activeTab === 'personal-schedule' ? (
+                <PersonalScheduleView />
               ) : (
                 <PersonalUnifiedView />
               )}

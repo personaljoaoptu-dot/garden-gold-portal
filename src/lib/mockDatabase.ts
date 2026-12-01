@@ -1,4 +1,5 @@
 import { Profile, Student, MonthlyRegistration, MonthlyRegistrationStudent, SystemSettings, BenefitRedemption } from '../types';
+import { getCurrentCompetence } from '../utils/dateUtils';
 
 const STORAGE_KEYS = {
   PROFILES: 'garden_gold_profiles_v1',
@@ -13,7 +14,7 @@ const STORAGE_KEYS = {
 // Seed de dados realistas da Garden Gold Academia para testes imediatos
 const INITIAL_SETTINGS: SystemSettings = {
   id: 'a0000000-0000-0000-0000-000000000001',
-  active_competence: '2026-11',
+  active_competence: getCurrentCompetence(),
   submission_start_day: 1,
   submission_end_day: 10,
   is_period_open: true,

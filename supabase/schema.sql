@@ -165,12 +165,35 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 
+-- 6.2 Tabela: personal_schedules (Agenda Privada - Bônus Exclusivo do Personal Trainer)
+CREATE TABLE IF NOT EXISTS public.personal_schedules (
+    id TEXT PRIMARY KEY,
+    personal_id TEXT NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    student_id TEXT,
+    student_name TEXT NOT NULL,
+    student_phone TEXT,
+    day_of_week INT NOT NULL CHECK (day_of_week BETWEEN 0 AND 6),
+    start_time VARCHAR(5) NOT NULL,
+    duration_minutes INT NOT NULL DEFAULT 60,
+    is_recurring BOOLEAN NOT NULL DEFAULT true,
+    specific_date VARCHAR(10),
+    notes TEXT,
+    color VARCHAR(20) NOT NULL DEFAULT 'gold',
+    completed_dates JSONB DEFAULT '[]'::jsonb,
+    missed_dates JSONB DEFAULT '[]'::jsonb,
+    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_schedules_personal ON public.personal_schedules(personal_id);
+
+ALTER TABLE public.personal_schedules ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public access personal_schedules" ON public.personal_schedules;
+CREATE POLICY "Public access personal_schedules" ON public.personal_schedules FOR ALL USING (true) WITH CHECK (true);
+
 -- 9. Concessão de Privilégios aos papéis da API Supabase (anon e authenticated)
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated;
 
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO anon, authenticated;

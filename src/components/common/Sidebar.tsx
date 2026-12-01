@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Users,
   CalendarCheck,
+  CalendarDays,
   History,
   FileSpreadsheet,
   Settings,
@@ -27,12 +28,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { user, isSupabaseLive, resetDatabase } = useAuth();
   const isAdmin = user?.role === 'admin';
 
-  const personalNav = [
+  const personalNav: { id: string; label: string; icon: any; badge?: string }[] = [
     { id: 'personal-current', label: 'Lista de Alunos do Mês', icon: CalendarCheck },
+    { id: 'personal-schedule', label: 'Minha Agenda', icon: CalendarDays, badge: 'BÔNUS' },
     { id: 'personal-history', label: 'Histórico de Meses', icon: History }
   ];
 
-  const adminNav = [
+  const adminNav: { id: string; label: string; icon: any; badge?: string }[] = [
     { id: 'admin-dashboard', label: 'Painel Geral', icon: LayoutDashboard },
     { id: 'admin-personals', label: 'Personal Trainers', icon: Users },
     { id: 'admin-reports', label: 'Relatórios & Exportação', icon: FileSpreadsheet },
@@ -85,11 +87,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   }`}
                 >
                   <Icon
-                    className={`w-4 h-4 transition-colors ${
+                    className={`w-4 h-4 transition-colors shrink-0 ${
                       isActive ? 'text-gold-400' : 'text-gray-400 group-hover:text-gold-600'
                     }`}
                   />
-                  <span>{item.label}</span>
+                  <span className="flex-1 text-left">{item.label}</span>
+                  {item.badge && (
+                    <span className={`text-[9px] font-black tracking-wider px-1.5 py-0.5 rounded-full ${
+                      isActive
+                        ? 'bg-gold-500 text-garden-black'
+                        : 'bg-amber-100 text-amber-800 border border-amber-200'
+                    }`}>
+                      {item.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}

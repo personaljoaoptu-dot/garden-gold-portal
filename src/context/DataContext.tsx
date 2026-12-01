@@ -10,6 +10,7 @@ import {
   BenefitTier
 } from '../types';
 import { generateRedemptionCode } from '../utils/benefitsUtils';
+import { getCurrentCompetence } from '../utils/dateUtils';
 import { useAuth } from './AuthContext';
 import { api } from '../lib/api';
 
@@ -56,7 +57,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [registrationStudents, setRegistrationStudents] = useState<MonthlyRegistrationStudent[]>([]);
   const [settings, setSettings] = useState<SystemSettings>({
     id: 'sys-001',
-    active_competence: '2026-11',
+    active_competence: getCurrentCompetence(),
     submission_start_day: 1,
     submission_end_day: 10,
     is_period_open: true,
@@ -103,6 +104,35 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     refreshData();
   }, [user]);
+
+  // Verifica periodicamente e ao focar a aba se o mês calendário virou automaticamente
+  useEffect(() => {
+    const checkMonthRollover = async () => {
+      const currentYM = getCurrentCompetence();
+      if (settings.active_competence && settings.active_competence < currentYM) {
+        const ok = await api.updateSettings({ active_competence: currentYM });
+        if (ok) {
+          setSettings(prev => ({
+            ...prev,
+            active_competence: currentYM,
+            updated_at: new Date().toISOString()
+          }));
+        }
+      }
+    };
+
+    const interval = setInterval(checkMonthRollover, 60 * 1000 * 5); // a cada 5 min
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkMonthRollover();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [settings.active_competence]);
 
   const addStudent = async (
     fullName: string,

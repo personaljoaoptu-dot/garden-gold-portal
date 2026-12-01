@@ -1,6 +1,7 @@
 import { Profile, Student, MonthlyRegistration, MonthlyRegistrationStudent, SystemSettings, BenefitRedemption } from '../types';
 import { MockStorageDatabase } from './mockDatabase';
 import { supabase, isSupabaseConfigured } from './supabase';
+import { getCurrentCompetence } from '../utils/dateUtils';
 
 const API_BASE = '/api';
 
@@ -424,6 +425,9 @@ export const api = {
   },
 
   async getSettings(): Promise<SystemSettings> {
+    const currentYM = getCurrentCompetence();
+    let loadedSettings: SystemSettings | null = null;
+
     if (isSupabaseConfigured && supabase) {
       const { data } = await supabase.from('system_settings').select('*').limit(1).maybeSingle();
       if (data) {
@@ -441,14 +445,31 @@ export const api = {
             // mantém o valor original
           }
         }
-        return {
+        loadedSettings = {
           ...data,
           benefits_rules: rules
         } as SystemSettings;
       }
     }
 
-    return fetchWithFallback<SystemSettings>('/system_settings', undefined, () => MockStorageDatabase.getSettings());
+    if (!loadedSettings) {
+      loadedSettings = await fetchWithFallback<SystemSettings>('/system_settings', undefined, () => MockStorageDatabase.getSettings());
+    }
+
+    // Virada automática da competência quando o mês calendário avança
+    if (!loadedSettings.active_competence || loadedSettings.active_competence < currentYM) {
+      loadedSettings = {
+        ...loadedSettings,
+        active_competence: currentYM,
+        updated_at: new Date().toISOString()
+      };
+      // Persiste em segundo plano no banco de dados
+      this.updateSettings({ active_competence: currentYM }).catch(err =>
+        console.error('Erro ao atualizar virada automática da competência:', err)
+      );
+    }
+
+    return loadedSettings;
   },
 
   async updateSettings(settings: Partial<SystemSettings>): Promise<boolean> {

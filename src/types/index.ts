@@ -107,3 +107,23 @@ export interface PersonalTrainerSummary {
   total_fee?: number;
   registration_id?: string;
 }
+
+export type ScheduleColor = 'gold' | 'emerald' | 'sky' | 'purple' | 'rose';
+
+export interface ScheduleSession {
+  id: string;
+  personal_id: string;
+  student_id?: string;
+  student_name: string;
+  student_phone?: string;
+  day_of_week: number; // 0 = Domingo, 1 = Segunda, ..., 6 = Sábado
+  start_time: string; // 'HH:MM'
+  duration_minutes: number; // ex: 30, 45, 60, 90
+  is_recurring: boolean; // true = fixo toda semana; false = aula avulsa
+  specific_date?: string; // 'YYYY-MM-DD' se is_recurring === false
+  notes?: string;
+  color: ScheduleColor;
+  completed_dates?: string[]; // datas 'YYYY-MM-DD' marcadas como concluídas
+  missed_dates?: string[]; // datas 'YYYY-MM-DD' marcadas como falta/remarcada
+  created_at: string;
+}

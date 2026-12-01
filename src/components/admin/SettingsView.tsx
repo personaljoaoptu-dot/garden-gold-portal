@@ -21,6 +21,7 @@ import { DEFAULT_WHATSAPP_TEMPLATE, formatWhatsAppReminder } from '../../utils/w
 import { DEFAULT_EMAIL_SUBJECT, DEFAULT_EMAIL_TEMPLATE, formatEmailReminder } from '../../utils/emailUtils';
 import { BenefitTier } from '../../types';
 import { DEFAULT_BENEFITS_RULES, parseBenefitsRules } from '../../utils/benefitsUtils';
+import { formatCompetenceLabel, getCurrentCompetence } from '../../utils/dateUtils';
 
 export const SettingsView: React.FC = () => {
   const { settings, updateSettings } = useData();
@@ -238,10 +239,16 @@ export const SettingsView: React.FC = () => {
         {activeSubTab === 'period' && (
           <div className="space-y-6 animate-in fade-in duration-150">
             <div>
-              <h3 className="text-sm font-bold text-garden-dark mb-4 flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-gold-600" />
-                <span>Competência e Período de Abertura</span>
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h3 className="text-sm font-bold text-garden-dark flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-gold-600" />
+                  <span>Competência e Período de Abertura</span>
+                </h3>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Virada Automática Mensal Ativa ({formatCompetenceLabel(getCurrentCompetence())})</span>
+                </span>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
@@ -250,13 +257,15 @@ export const SettingsView: React.FC = () => {
                   </label>
                   <input
                     type="text"
-                    placeholder="2026-11"
+                    placeholder={getCurrentCompetence()}
                     value={activeComp}
                     onChange={e => setActiveComp(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-garden-dark outline-none focus:ring-2 focus:ring-gold-500"
                     required
                   />
-                  <span className="text-[11px] text-gray-400 mt-0.5 block">Ex: 2026-11, 2026-12</span>
+                  <span className="text-[11px] text-emerald-700 font-medium mt-0.5 block">
+                    Gira automaticamente no dia 1º de cada mês
+                  </span>
                 </div>
 
                 <div>
