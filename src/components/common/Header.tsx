@@ -30,7 +30,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, activeTab }) =>
           <div className="flex items-center gap-3">
             <img
               src="/logo-garden-gold.png"
-              alt="Garden Gold Academia"
+              alt="Garden Gold Personal"
               className="h-10 sm:h-11 w-auto object-contain rounded-xl shadow-xs"
             />
             <div>
@@ -39,7 +39,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, activeTab }) =>
                   GARDEN <span className="text-gold-600">GOLD</span>
                 </span>
                 <span className="text-[10px] uppercase font-bold tracking-widest px-2 py-0.5 rounded bg-garden-dark text-white">
-                  ACADEMIA
+                  PERSONAL
                 </span>
               </div>
               <p className="text-[11px] text-gray-400 hidden sm:block">Controle Mensal de Personal Trainers</p>

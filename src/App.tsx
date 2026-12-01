@@ -42,7 +42,7 @@ const MainLayout: React.FC = () => {
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <div className="w-10 h-10 border-3 border-gold-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-bold text-gray-500 tracking-wider uppercase">Carregando Garden Gold Portal...</p>
+          <p className="text-xs font-bold text-gray-500 tracking-wider uppercase">Carregando Garden Gold Personal...</p>
         </div>
       </div>
     );

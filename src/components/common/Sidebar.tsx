@@ -123,7 +123,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
 
           <div className="text-[11px] text-gray-400 px-2 text-center">
-            Garden Gold Academia © 2026<br />v1.0.0 Estável
+            Garden Gold Personal © 2026<br />v1.0.0 Estável
           </div>
         </div>
       </aside>

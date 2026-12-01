@@ -44,15 +44,18 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToRegister }) => {
         <div className="inline-flex items-center justify-center mb-4">
           <img
             src="/logo-garden-gold.png"
-            alt="Garden Gold Academia"
+            alt="Garden Gold Personal"
             className="h-20 sm:h-24 w-auto object-contain rounded-2xl shadow-md"
           />
         </div>
-        <h2 className="text-3xl font-extrabold tracking-tight text-garden-black">
-          GARDEN <span className="text-gold-600">GOLD</span>
+        <h2 className="text-3xl font-extrabold tracking-tight text-garden-black flex items-center justify-center gap-2 flex-wrap">
+          <span>GARDEN <span className="text-gold-600">GOLD</span></span>
+          <span className="text-xs uppercase font-extrabold tracking-widest px-2.5 py-1 rounded-lg bg-garden-dark text-white">
+            PERSONAL
+          </span>
         </h2>
-        <p className="mt-1 text-xs font-bold uppercase tracking-widest text-gray-500">
-          Academia • Portal do Personal Trainer
+        <p className="mt-1.5 text-xs font-bold uppercase tracking-widest text-gray-500">
+          Portal Oficial do Personal Trainer
         </p>
       </div>
 

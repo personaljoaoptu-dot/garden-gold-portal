@@ -869,7 +869,7 @@ export const PersonalUnifiedView: React.FC = () => {
 
             <div>
               <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-600 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
-                Garden Gold Academia • Premiação
+                Garden Gold Personal • Premiação
               </span>
               <h3 className="text-xl font-black text-gray-900 mt-2">
                 {activeVoucher.reward_title}

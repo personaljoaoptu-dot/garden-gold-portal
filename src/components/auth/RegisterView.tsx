@@ -72,7 +72,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({ onBackToLogin }) => 
         <div className="inline-flex items-center justify-center mb-3">
           <img
             src="/logo-garden-gold.png"
-            alt="Garden Gold Academia"
+            alt="Garden Gold Personal"
             className="h-16 sm:h-20 w-auto object-contain rounded-2xl shadow-md"
           />
         </div>
@@ -80,7 +80,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({ onBackToLogin }) => 
           Cadastro de Personal Trainer
         </h2>
         <p className="mt-1 text-xs text-gray-500">
-          Garden Gold Academia • Acesso Individual e Seguro
+          Garden Gold Personal • Acesso Individual e Seguro
         </p>
       </div>
 
