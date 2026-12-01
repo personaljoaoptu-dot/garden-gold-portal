@@ -177,6 +177,7 @@ CREATE TABLE IF NOT EXISTS public.personal_schedules (
     duration_minutes INT NOT NULL DEFAULT 60,
     is_recurring BOOLEAN NOT NULL DEFAULT true,
     specific_date VARCHAR(10),
+    location TEXT,
     notes TEXT,
     color VARCHAR(20) NOT NULL DEFAULT 'gold',
     completed_dates JSONB DEFAULT '[]'::jsonb,

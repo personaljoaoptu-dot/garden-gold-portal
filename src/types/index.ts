@@ -121,6 +121,7 @@ export interface ScheduleSession {
   duration_minutes: number; // ex: 30, 45, 60, 90
   is_recurring: boolean; // true = fixo toda semana; false = aula avulsa
   specific_date?: string; // 'YYYY-MM-DD' se is_recurring === false
+  location?: string; // ex: 'Garden Gold', 'Condomínio', 'Domicílio', 'Online'
   notes?: string;
   color: ScheduleColor;
   completed_dates?: string[]; // datas 'YYYY-MM-DD' marcadas como concluídas

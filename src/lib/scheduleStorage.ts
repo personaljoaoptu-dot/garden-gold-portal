@@ -63,7 +63,12 @@ export const scheduleStorage = {
 
     if (isSupabaseConfigured && supabase) {
       try {
-        await supabase.from('personal_schedules').insert(sessions);
+        const { error } = await supabase.from('personal_schedules').insert(sessions);
+        if (error) {
+          // Fallback caso a coluna opcional location ainda não tenha sido adicionada na tabela
+          const withoutLocation = sessions.map(({ location: _loc, ...rest }) => rest);
+          await supabase.from('personal_schedules').insert(withoutLocation);
+        }
       } catch {
         // Mantido no localStorage com segurança
       }
@@ -78,25 +83,35 @@ export const scheduleStorage = {
     writeLocal(personalId, updated);
 
     if (isSupabaseConfigured && supabase) {
+      const payload = {
+        student_id: session.student_id || null,
+        student_name: session.student_name,
+        student_phone: session.student_phone || null,
+        day_of_week: session.day_of_week,
+        start_time: session.start_time,
+        duration_minutes: session.duration_minutes,
+        is_recurring: session.is_recurring,
+        specific_date: session.specific_date || null,
+        location: session.location || null,
+        notes: session.notes || null,
+        color: session.color,
+        completed_dates: session.completed_dates || [],
+        missed_dates: session.missed_dates || []
+      };
       try {
-        await supabase
+        const { error } = await supabase
           .from('personal_schedules')
-          .update({
-            student_id: session.student_id || null,
-            student_name: session.student_name,
-            student_phone: session.student_phone || null,
-            day_of_week: session.day_of_week,
-            start_time: session.start_time,
-            duration_minutes: session.duration_minutes,
-            is_recurring: session.is_recurring,
-            specific_date: session.specific_date || null,
-            notes: session.notes || null,
-            color: session.color,
-            completed_dates: session.completed_dates || [],
-            missed_dates: session.missed_dates || []
-          })
+          .update(payload)
           .eq('id', session.id)
           .eq('personal_id', personalId);
+        if (error) {
+          const { location: _loc, ...payloadWithoutLocation } = payload;
+          await supabase
+            .from('personal_schedules')
+            .update(payloadWithoutLocation)
+            .eq('id', session.id)
+            .eq('personal_id', personalId);
+        }
       } catch {
         // Mantido no localStorage com segurança
       }

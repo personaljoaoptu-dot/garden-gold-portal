@@ -24,7 +24,8 @@ import {
   Repeat,
   Calendar as CalendarIcon,
   User,
-  AlertTriangle
+  AlertTriangle,
+  MapPin
 } from 'lucide-react';
 
 const DAYS_ORDER = [
@@ -117,10 +118,11 @@ function timeToMinutes(time: string): number {
 }
 
 const SHORT_MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const QUICK_LOCATIONS = ['Garden Gold', 'Condomínio', 'Domicílio', 'Online', 'Outra Academia'];
 
 export const PersonalScheduleView: React.FC = () => {
   const { user } = useAuth();
-  const { students, settings } = useData();
+  const { students } = useData();
 
   const [sessions, setSessions] = useState<ScheduleSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -136,9 +138,10 @@ export const PersonalScheduleView: React.FC = () => {
   // Modal de criação / edição
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<ScheduleSession | null>(null);
-  const [selectedStudentId, setSelectedStudentId] = useState<string>('');
-  const [customStudentName, setCustomStudentName] = useState('');
-  const [customStudentPhone, setCustomStudentPhone] = useState('');
+  const [linkedStudentId, setLinkedStudentId] = useState<string | undefined>(undefined);
+  const [studentNameInput, setStudentNameInput] = useState('');
+  const [studentPhoneInput, setStudentPhoneInput] = useState('');
+  const [locationInput, setLocationInput] = useState('');
   const [isRecurring, setIsRecurring] = useState(true);
   const [selectedDays, setSelectedDays] = useState<number[]>([1]);
   const [specificDate, setSpecificDate] = useState(todayISO);
@@ -201,6 +204,7 @@ export const PersonalScheduleView: React.FC = () => {
         if (!q) return true;
         return (
           s.student_name.toLowerCase().includes(q) ||
+          (s.location && s.location.toLowerCase().includes(q)) ||
           (s.notes && s.notes.toLowerCase().includes(q))
         );
       })
@@ -282,15 +286,10 @@ export const PersonalScheduleView: React.FC = () => {
 
   const openCreateModal = (presetDay?: number, presetDateISO?: string) => {
     setEditingSession(null);
-    if (students.length > 0) {
-      setSelectedStudentId(students[0].id);
-      setCustomStudentName('');
-      setCustomStudentPhone('');
-    } else {
-      setSelectedStudentId('__custom__');
-      setCustomStudentName('');
-      setCustomStudentPhone('');
-    }
+    setLinkedStudentId(undefined);
+    setStudentNameInput('');
+    setStudentPhoneInput('');
+    setLocationInput('');
     setIsRecurring(true);
     setSelectedDays([presetDay !== undefined ? presetDay : selectedDayInfo.day]);
     setSpecificDate(presetDateISO || selectedDayInfo.iso);
@@ -303,20 +302,10 @@ export const PersonalScheduleView: React.FC = () => {
 
   const openEditModal = (session: ScheduleSession) => {
     setEditingSession(session);
-    const matchedStudent = session.student_id
-      ? students.find(st => st.id === session.student_id)
-      : students.find(st => st.full_name.toLowerCase() === session.student_name.toLowerCase());
-
-    if (matchedStudent) {
-      setSelectedStudentId(matchedStudent.id);
-      setCustomStudentName('');
-      setCustomStudentPhone('');
-    } else {
-      setSelectedStudentId('__custom__');
-      setCustomStudentName(session.student_name);
-      setCustomStudentPhone(session.student_phone || '');
-    }
-
+    setLinkedStudentId(session.student_id);
+    setStudentNameInput(session.student_name);
+    setStudentPhoneInput(session.student_phone || '');
+    setLocationInput(session.location || '');
     setIsRecurring(session.is_recurring);
     setSelectedDays([session.day_of_week]);
     setSpecificDate(session.specific_date || selectedDayInfo.iso);
@@ -325,6 +314,17 @@ export const PersonalScheduleView: React.FC = () => {
     setNotes(session.notes || '');
     setColor(session.color || 'gold');
     setIsModalOpen(true);
+  };
+
+  const handlePickGardenStudent = (studentId: string) => {
+    const st = students.find(s => s.id === studentId);
+    if (!st) return;
+    setLinkedStudentId(st.id);
+    setStudentNameInput(st.full_name);
+    setStudentPhoneInput(st.phone || '');
+    if (!locationInput.trim()) {
+      setLocationInput('Garden Gold');
+    }
   };
 
   const toggleDaySelection = (day: number) => {
@@ -345,18 +345,10 @@ export const PersonalScheduleView: React.FC = () => {
     e.preventDefault();
     if (!user?.id) return;
 
-    let finalName = customStudentName.trim();
-    let finalPhone = customStudentPhone.trim();
-    let finalStudentId: string | undefined = undefined;
-
-    if (selectedStudentId && selectedStudentId !== '__custom__') {
-      const st = students.find(s => s.id === selectedStudentId);
-      if (st) {
-        finalName = st.full_name;
-        finalPhone = st.phone || '';
-        finalStudentId = st.id;
-      }
-    }
+    const finalName = studentNameInput.trim();
+    const finalPhone = studentPhoneInput.trim();
+    const finalLocation = locationInput.trim();
+    const finalStudentId = linkedStudentId;
 
     if (!finalName) return;
 
@@ -377,6 +369,7 @@ export const PersonalScheduleView: React.FC = () => {
           duration_minutes: durationMinutes,
           is_recurring: isRecurring,
           specific_date: isRecurring ? undefined : specificDate,
+          location: finalLocation || undefined,
           notes: notes.trim() || undefined,
           color
         };
@@ -395,6 +388,7 @@ export const PersonalScheduleView: React.FC = () => {
             start_time: startTime,
             duration_minutes: durationMinutes,
             is_recurring: true,
+            location: finalLocation || undefined,
             notes: notes.trim() || undefined,
             color,
             completed_dates: [],
@@ -416,6 +410,7 @@ export const PersonalScheduleView: React.FC = () => {
             duration_minutes: durationMinutes,
             is_recurring: false,
             specific_date: specificDate,
+            location: finalLocation || undefined,
             notes: notes.trim() || undefined,
             color,
             completed_dates: [],
@@ -473,10 +468,11 @@ export const PersonalScheduleView: React.FC = () => {
     const linkedStudent = session.student_id ? students.find(st => st.id === session.student_id) : undefined;
     const phone = linkedStudent?.phone || session.student_phone;
     if (!phone) {
-      alert(`O aluno ${session.student_name} não possui telefone cadastrado. Edite o aluno ou o horário para adicionar o WhatsApp.`);
+      alert(`O aluno ${session.student_name} não possui telefone cadastrado. Edite o horário para adicionar o WhatsApp.`);
       return;
     }
-    const msg = `Olá ${session.student_name.split(' ')[0]}! Passando para confirmar nosso treino às ${session.start_time} na ${settings.academy_name || 'Garden Gold Academia'}. Te espero lá! 💪`;
+    const locationText = session.location ? ` (${session.location})` : '';
+    const msg = `Olá ${session.student_name.split(' ')[0]}! Passando para confirmar nosso treino às ${session.start_time}${locationText}. Te espero lá! 💪`;
     openWhatsAppUrl(phone, msg);
   };
 
@@ -508,8 +504,8 @@ export const PersonalScheduleView: React.FC = () => {
             </h1>
 
             <p className="text-xs sm:text-sm text-gray-300 max-w-xl leading-relaxed">
-              Organize seus horários fixos e aulas avulsas com seus alunos em um só lugar.{' '}
-              <strong className="text-white">A administração da academia não tem acesso à sua agenda</strong> — este espaço é exclusivamente seu!
+              Organize toda a sua rotina em um só lugar — alunos da Garden Gold, atendimentos em domicílio, condomínios, online ou outras academias.{' '}
+              <strong className="text-white">A administração não tem acesso à sua agenda</strong> — este espaço é 100% seu!
             </p>
           </div>
 
@@ -823,6 +819,13 @@ export const PersonalScheduleView: React.FC = () => {
                             </span>
                           )}
 
+                          {session.location && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/90 text-gray-700 border border-gray-200">
+                              <MapPin className="w-2.5 h-2.5 text-gold-600" />
+                              {session.location}
+                            </span>
+                          )}
+
                           {isCompleted && (
                             <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                               <CheckCircle2 className="w-3 h-3" />
@@ -981,6 +984,12 @@ export const PersonalScheduleView: React.FC = () => {
                           <p className="text-[11px] font-bold text-gray-800 truncate mt-0.5">
                             {session.student_name}
                           </p>
+                          {session.location && (
+                            <p className="text-[10px] text-amber-800 font-semibold truncate flex items-center gap-0.5">
+                              <MapPin className="w-2.5 h-2.5 shrink-0" />
+                              <span className="truncate">{session.location}</span>
+                            </p>
+                          )}
                           {session.notes && (
                             <p className="text-[10px] text-gray-500 truncate">
                               {session.notes}
@@ -1013,59 +1022,104 @@ export const PersonalScheduleView: React.FC = () => {
         maxWidth="md"
       >
         <form onSubmit={handleSaveSession} className="space-y-4">
-          {/* Seleção de Aluno */}
-          <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">
-              Aluno *
-            </label>
-            <div className="relative">
-              <select
-                value={selectedStudentId}
-                onChange={e => setSelectedStudentId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm font-semibold text-gray-800 outline-none focus:ring-2 focus:ring-gold-500 bg-white"
-              >
-                {students.map(st => (
-                  <option key={st.id} value={st.id}>
-                    {st.full_name} {st.phone ? `(${st.phone})` : ''}
-                  </option>
-                ))}
-                <option value="__custom__">+ Outro nome / Aluno experimental...</option>
-              </select>
-            </div>
-          </div>
-
-          {selectedStudentId === '__custom__' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-2xl bg-gray-50 border border-gray-200">
-              <div>
-                <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                  Nome do Aluno *
+          {/* Nome Livre do Aluno (qualquer aluno, interno ou externo) + WhatsApp */}
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-7">
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  Nome do Aluno ou Compromisso *
                 </label>
                 <div className="relative">
                   <User className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input
                     type="text"
                     required
-                    placeholder="Ex: Marcos Experimental"
-                    value={customStudentName}
-                    onChange={e => setCustomStudentName(e.target.value)}
-                    className="w-full pl-8 pr-3 py-2 rounded-xl border border-gray-200 bg-white text-xs font-semibold outline-none focus:ring-2 focus:ring-gold-500"
+                    placeholder="Qualquer aluno (Garden, externo, online...)"
+                    value={studentNameInput}
+                    onChange={e => {
+                      setStudentNameInput(e.target.value);
+                      setLinkedStudentId(undefined);
+                    }}
+                    className="w-full pl-8 pr-3 py-2.5 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm font-semibold text-gray-900 outline-none focus:ring-2 focus:ring-gold-500"
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-gray-600 mb-1">
+
+              <div className="sm:col-span-5">
+                <label className="block text-xs font-bold text-gray-700 mb-1">
                   WhatsApp (opcional)
                 </label>
                 <input
                   type="tel"
                   placeholder="(38) 99999-0000"
-                  value={customStudentPhone}
-                  onChange={e => setCustomStudentPhone(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs outline-none focus:ring-2 focus:ring-gold-500"
+                  value={studentPhoneInput}
+                  onChange={e => setStudentPhoneInput(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm outline-none focus:ring-2 focus:ring-gold-500"
                 />
               </div>
             </div>
-          )}
+
+            {/* Atalho opcional para preencher rápido com alunos cadastrados na Garden */}
+            {students.length > 0 && (
+              <div className="p-2.5 rounded-xl bg-gray-50 border border-gray-100 space-y-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">
+                  Atalho rápido (alunos cadastrados na Garden — opcional):
+                </span>
+                <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+                  {students.map(st => {
+                    const isPicked = linkedStudentId === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => handlePickGardenStudent(st.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                          isPicked
+                            ? 'bg-gold-100 border-gold-400 text-gold-950'
+                            : 'bg-white border-gray-200 text-gray-600 hover:border-gold-300 hover:text-gray-900'
+                        }`}
+                      >
+                        {st.full_name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Local do Atendimento (Opcional) */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-gray-700">
+              Local do Treino (opcional)
+            </label>
+            <div className="relative">
+              <MapPin className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Ex: Garden Gold, Condomínio, Domicílio, Online, Parque..."
+                value={locationInput}
+                onChange={e => setLocationInput(e.target.value)}
+                className="w-full pl-8 pr-3 py-2 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm outline-none focus:ring-2 focus:ring-gold-500"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_LOCATIONS.map(loc => (
+                <button
+                  key={loc}
+                  type="button"
+                  onClick={() => setLocationInput(loc)}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition cursor-pointer ${
+                    locationInput === loc
+                      ? 'bg-amber-100 border-amber-300 text-amber-900'
+                      : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'
+                  }`}
+                >
+                  {loc}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* Tipo: Fixo Semanal ou Avulso */}
           <div>
