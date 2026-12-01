@@ -156,15 +156,19 @@ export const PersonalUnifiedView: React.FC = () => {
     setEditingId(null);
   };
 
-  // Inicializa a seleção
+  // Inicializa a seleção (filtrando sempre apenas alunos ativos)
   useEffect(() => {
+    const activeIds = new Set(students.map(s => s.id));
     if (isConfirmed && currentRegistration) {
       const items = getRegistrationStudents(currentRegistration.id);
-      setSelectedStudentIds(items.map(i => i.student_id || i.id));
+      const validIds = items
+        .map(i => i.student_id || i.id)
+        .filter(id => activeIds.has(id));
+      setSelectedStudentIds(validIds);
     } else {
       setSelectedStudentIds(students.map(s => s.id));
     }
-  }, [isConfirmed, currentRegistration?.id, students.length]);
+  }, [isConfirmed, currentRegistration?.id, currentRegistration?.updated_at, students.length]);
 
   const toggleStudent = (id: string) => {
     setSelectedStudentIds(prev =>
@@ -194,9 +198,12 @@ export const PersonalUnifiedView: React.FC = () => {
     setSubmitting(true);
     setErrorMessage(null);
 
+    const activeIds = new Set(students.map(s => s.id));
+    const validSelectedIds = selectedStudentIds.filter(id => activeIds.has(id));
+
     const res = await confirmRegistration(
       settings.active_competence,
-      selectedStudentIds
+      validSelectedIds
     );
 
     setSubmitting(false);

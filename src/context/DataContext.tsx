@@ -168,7 +168,27 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const deleteStudent = async (id: string): Promise<boolean> => {
     const ok = await api.deleteStudent(id);
     if (ok) {
-      setStudents(prev => prev.filter(s => s.id !== id));
+      const remainingStudents = students.filter(s => s.id !== id);
+      setStudents(remainingStudents);
+
+      // Se o aluno removido fazia parte da relação confirmada da competência ativa, atualiza automaticamente
+      if (user) {
+        const activeReg = registrations.find(
+          r => r.personal_id === user.id && r.reference_month === settings.active_competence
+        );
+        if (activeReg) {
+          const activeStudentIdsSet = new Set(remainingStudents.map(s => s.id));
+          const currentItems = registrationStudents.filter(rs => rs.registration_id === activeReg.id);
+          const wasInCurrentReg = currentItems.some(rs => rs.student_id === id);
+          if (wasInCurrentReg) {
+            const updatedIds = currentItems
+              .map(rs => rs.student_id)
+              .filter((sid): sid is string => Boolean(sid) && sid !== id && activeStudentIdsSet.has(sid));
+            await api.confirmRegistration(user.id, settings.active_competence, updatedIds, activeReg.notes);
+            await refreshData();
+          }
+        }
+      }
     }
     return ok;
   };

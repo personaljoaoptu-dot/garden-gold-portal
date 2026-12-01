@@ -416,12 +416,23 @@ export const api = {
       const regId = `reg-${personalId}-${referenceMonth}`;
       const now = new Date().toISOString();
 
+      // Filtra apenas alunos ativos reais para garantir contagem exata
+      let activeStdList: { id: string; full_name: string }[] = [];
+      if (studentIds.length > 0) {
+        const { data: stdList } = await supabase
+          .from('students')
+          .select('id, full_name')
+          .in('id', studentIds)
+          .eq('is_active', true);
+        if (stdList) activeStdList = stdList;
+      }
+
       const { error: regErr } = await supabase.from('monthly_registrations').upsert({
         id: regId,
         personal_id: personalId,
         reference_month: referenceMonth,
         status: 'confirmed',
-        student_count: studentIds.length,
+        student_count: activeStdList.length,
         confirmed_at: now,
         notes: notes || null,
         updated_at: now
@@ -432,19 +443,16 @@ export const api = {
       // Limpar snapshots antigos deste registro
       await supabase.from('monthly_registration_students').delete().eq('registration_id', regId);
 
-      // Buscar nomes dos alunos
-      if (studentIds.length > 0) {
-        const { data: stdList } = await supabase.from('students').select('id, full_name').in('id', studentIds);
-        if (stdList && stdList.length > 0) {
-          const snapshots = stdList.map(s => ({
-            id: `mrs-${regId}-${s.id}`,
-            registration_id: regId,
-            student_id: s.id,
-            student_name_snapshot: s.full_name,
-            created_at: now
-          }));
-          await supabase.from('monthly_registration_students').insert(snapshots);
-        }
+      // Inserir snapshots apenas dos alunos ativos selecionados
+      if (activeStdList.length > 0) {
+        const snapshots = activeStdList.map(s => ({
+          id: `mrs-${regId}-${s.id}`,
+          registration_id: regId,
+          student_id: s.id,
+          student_name_snapshot: s.full_name,
+          created_at: now
+        }));
+        await supabase.from('monthly_registration_students').insert(snapshots);
       }
       return { success: true };
     }
