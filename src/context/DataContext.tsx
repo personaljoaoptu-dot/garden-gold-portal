@@ -183,7 +183,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (wasInCurrentReg) {
             const updatedIds = currentItems
               .map(rs => rs.student_id)
-              .filter((sid): sid is string => Boolean(sid) && sid !== id && activeStudentIdsSet.has(sid));
+              .filter((sid): sid is string => typeof sid === 'string' && sid.length > 0 && sid !== id && activeStudentIdsSet.has(sid));
             await api.confirmRegistration(user.id, settings.active_competence, updatedIds, activeReg.notes);
             await refreshData();
           }
