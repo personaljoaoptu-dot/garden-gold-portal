@@ -74,16 +74,56 @@ export const api = {
   },
 
   async register(fullName: string, cref: string, password: string, phone?: string, email?: string): Promise<{ success: boolean; profile?: Profile; error?: string }> {
+    const normalizeName = (s?: string | null) =>
+      (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const normalizeCref = (s?: string | null) =>
+      (s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const normalizeEmail = (s?: string | null) =>
+      (s || '').trim().toLowerCase();
+    const normalizePhone = (s?: string | null) => {
+      const digits = (s || '').replace(/\D/g, '');
+      if (digits.length > 11 && digits.startsWith('55')) return digits.slice(2);
+      return digits;
+    };
+
+    const checkDuplicateProfile = (
+      existingProfiles: Array<{ full_name?: string | null; cref?: string | null; email?: string | null; phone?: string | null }>
+    ): string | null => {
+      const targetCref = normalizeCref(cref);
+      const targetEmail = normalizeEmail(email);
+      const targetPhone = normalizePhone(phone);
+      const targetName = normalizeName(fullName);
+
+      for (const p of existingProfiles) {
+        if (targetCref && normalizeCref(p.cref) === targetCref) {
+          return 'Este número de CREF já está cadastrado no sistema. Faça login com sua conta existente.';
+        }
+        if (targetEmail && normalizeEmail(p.email) === targetEmail) {
+          return 'Este endereço de e-mail já está cadastrado para outro personal trainer.';
+        }
+        if (targetPhone && normalizePhone(p.phone) === targetPhone) {
+          return 'Este número de telefone/WhatsApp já está cadastrado para outro personal trainer.';
+        }
+        if (targetName && normalizeName(p.full_name) === targetName) {
+          return 'Já existe um personal trainer cadastrado com este nome completo no sistema.';
+        }
+      }
+      return null;
+    };
+
     if (isSupabaseConfigured && supabase) {
       const cleanCref = cref.trim().toUpperCase();
-      const { data: existing } = await supabase
+      const { data: allProfiles, error: fetchErr } = await supabase
         .from('profiles')
-        .select('id')
-        .ilike('cref', cleanCref)
-        .maybeSingle();
+        .select('id, full_name, cref, email, phone');
 
-      if (existing) {
-        return { success: false, error: 'Este número de CREF já está cadastrado no sistema.' };
+      if (fetchErr) {
+        return { success: false, error: 'Erro ao validar dados no servidor. Tente novamente.' };
+      }
+
+      const duplicateError = checkDuplicateProfile(allProfiles || []);
+      if (duplicateError) {
+        return { success: false, error: duplicateError };
       }
 
       const id = `user-personal-${Date.now()}`;
@@ -124,8 +164,9 @@ export const api = {
     } catch {
       const profiles = MockStorageDatabase.getProfiles();
       const cleanCref = cref.trim().toUpperCase();
-      if (profiles.some(p => p.cref.toUpperCase() === cleanCref)) {
-        return { success: false, error: 'CREF já cadastrado.' };
+      const duplicateError = checkDuplicateProfile(profiles);
+      if (duplicateError) {
+        return { success: false, error: duplicateError };
       }
       const newP: Profile & { passwordHash: string } = {
         id: `user-personal-${Date.now()}`,

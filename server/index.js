@@ -228,9 +228,34 @@ app.post('/api/auth/register', (req, res) => {
   }
 
   const cleanCref = cref.trim().toUpperCase();
-  const existing = db.prepare('SELECT id FROM profiles WHERE UPPER(cref) = ?').get(cleanCref);
-  if (existing) {
-    return res.status(409).json({ success: false, error: 'Este número de CREF já está cadastrado no sistema.' });
+  const normalizeName = (s) =>
+    (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const normalizeCref = (s) =>
+    (s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const normalizePhone = (s) => {
+    const digits = (s || '').replace(/\D/g, '');
+    if (digits.length > 11 && digits.startsWith('55')) return digits.slice(2);
+    return digits;
+  };
+
+  const allProfiles = db.prepare('SELECT id, full_name, cref, email, phone FROM profiles').all();
+  const targetCref = normalizeCref(cleanCref);
+  const targetPhone = normalizePhone(cleanPhone);
+  const targetName = normalizeName(full_name);
+
+  for (const p of allProfiles) {
+    if (targetCref && normalizeCref(p.cref) === targetCref) {
+      return res.status(409).json({ success: false, error: 'Este número de CREF já está cadastrado no sistema. Faça login com sua conta existente.' });
+    }
+    if (cleanEmail && (p.email || '').trim().toLowerCase() === cleanEmail) {
+      return res.status(409).json({ success: false, error: 'Este endereço de e-mail já está cadastrado para outro personal trainer.' });
+    }
+    if (targetPhone && normalizePhone(p.phone) === targetPhone) {
+      return res.status(409).json({ success: false, error: 'Este número de telefone/WhatsApp já está cadastrado para outro personal trainer.' });
+    }
+    if (targetName && normalizeName(p.full_name) === targetName) {
+      return res.status(409).json({ success: false, error: 'Já existe um personal trainer cadastrado com este nome completo no sistema.' });
+    }
   }
 
   const id = `user-personal-${Date.now()}`;
