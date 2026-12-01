@@ -33,10 +33,6 @@ import { EvoVoucherPoolManager } from './EvoVoucherPoolManager';
 export const SettingsView: React.FC = () => {
   const { settings, redemptions, updateSettings } = useData();
 
-  const alreadyUsedVoucherCodes = new Set(
-    redemptions.map(r => r.code.trim().toUpperCase())
-  );
-
   const [activeSubTab, setActiveSubTab] = useState<'period' | 'whatsapp' | 'email' | 'benefits'>('period');
   const [activeComp, setActiveComp] = useState(settings.active_competence);
   const [startDay, setStartDay] = useState(settings.submission_start_day);
@@ -69,6 +65,20 @@ export const SettingsView: React.FC = () => {
   const [benefitsMysteryMode, setBenefitsMysteryMode] = useState<boolean>(
     settings.benefits_mystery_mode !== undefined ? settings.benefits_mystery_mode : true
   );
+
+  // Impede que o mesmo código de voucher seja importado em dois benefícios diferentes ou reutilizado
+  const getBlockedCodesFor = (targetId: string): Set<string> => {
+    const blocked = new Set<string>(redemptions.map(r => r.code.trim().toUpperCase()));
+    if (targetId !== WELCOME_TIER_ID) {
+      (welcomeBenefit.voucher_codes || []).forEach(c => blocked.add(c.trim().toUpperCase()));
+    }
+    benefitsRules.forEach(rule => {
+      if (rule.id !== targetId) {
+        (rule.voucher_codes || []).forEach(c => blocked.add(c.trim().toUpperCase()));
+      }
+    });
+    return blocked;
+  };
 
   // Mantém o formulário sincronizado quando settings carrega do Supabase
   useEffect(() => {
@@ -746,7 +756,7 @@ export const SettingsView: React.FC = () => {
                   <EvoVoucherPoolManager
                     codes={welcomeBenefit.voucher_codes || []}
                     distributedCount={redemptions.filter(r => r.tier_id === WELCOME_TIER_ID).length}
-                    alreadyUsedCodes={alreadyUsedVoucherCodes}
+                    alreadyUsedCodes={getBlockedCodesFor(WELCOME_TIER_ID)}
                     onChangeCodes={handleUpdateWelcomeVouchers}
                     accent="emerald"
                   />
@@ -947,11 +957,11 @@ export const SettingsView: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Estoque de Vouchers EVO desta Meta */}
+                      {/* Estoque de Vouchers desta Meta */}
                       <EvoVoucherPoolManager
                         codes={rule.voucher_codes || []}
                         distributedCount={redemptions.filter(r => r.tier_id === rule.id).length}
-                        alreadyUsedCodes={alreadyUsedVoucherCodes}
+                        alreadyUsedCodes={getBlockedCodesFor(rule.id)}
                         onChangeCodes={(nextCodes) => handleUpdateTierVouchers(idx, nextCodes)}
                         accent="amber"
                       />
