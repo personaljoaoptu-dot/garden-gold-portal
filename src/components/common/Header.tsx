@@ -42,7 +42,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, activeTab }) =>
                   PERSONAL
                 </span>
               </div>
-              <p className="text-[11px] text-gray-400 hidden sm:block">Controle Mensal de Personal Trainers</p>
+              <p className="text-[11px] text-gray-400 hidden sm:block">Controle Mensal para Personal Trainers</p>
             </div>
           </div>
         </div>
