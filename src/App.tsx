@@ -63,7 +63,7 @@ const MainLayout: React.FC = () => {
           onClose={() => setIsSidebarOpen(false)}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full transition-all">
+        <main className="flex-1 p-2.5 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full transition-all">
           {/* Telas do Personal Trainer (Lista do Mês + Minha Agenda Privada + Histórico) */}
           {!isAdmin && (
             <>

@@ -25,7 +25,9 @@ import {
   Calendar as CalendarIcon,
   User,
   AlertTriangle,
-  MapPin
+  MapPin,
+  Cloud,
+  Smartphone
 } from 'lucide-react';
 
 const DAYS_ORDER = [
@@ -125,6 +127,7 @@ export const PersonalScheduleView: React.FC = () => {
   const { students } = useData();
 
   const [sessions, setSessions] = useState<ScheduleSession[]>([]);
+  const [cloudSynced, setCloudSynced] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
 
   const today = useMemo(() => new Date(), []);
@@ -156,9 +159,10 @@ export const PersonalScheduleView: React.FC = () => {
     if (!user?.id) return;
     let mounted = true;
     setLoading(true);
-    scheduleStorage.list(user.id).then(list => {
+    scheduleStorage.list(user.id).then(res => {
       if (mounted) {
-        setSessions(list);
+        setSessions(res.sessions);
+        setCloudSynced(res.cloudSynced);
         setLoading(false);
       }
     });
@@ -373,8 +377,9 @@ export const PersonalScheduleView: React.FC = () => {
           notes: notes.trim() || undefined,
           color
         };
-        const nextList = await scheduleStorage.update(user.id, updated);
-        setSessions(nextList);
+        const res = await scheduleStorage.update(user.id, updated);
+        setSessions(res.sessions);
+        setCloudSynced(res.cloudSynced);
       } else {
         const now = new Date().toISOString();
         if (isRecurring) {
@@ -395,8 +400,9 @@ export const PersonalScheduleView: React.FC = () => {
             missed_dates: [],
             created_at: now
           }));
-          const nextList = await scheduleStorage.createMany(user.id, newItems);
-          setSessions(nextList);
+          const res = await scheduleStorage.createMany(user.id, newItems);
+          setSessions(res.sessions);
+          setCloudSynced(res.cloudSynced);
         } else {
           const dayOfWeek = new Date(`${specificDate}T12:00:00`).getDay();
           const newItem: ScheduleSession = {
@@ -417,8 +423,9 @@ export const PersonalScheduleView: React.FC = () => {
             missed_dates: [],
             created_at: now
           };
-          const nextList = await scheduleStorage.createMany(user.id, [newItem]);
-          setSessions(nextList);
+          const res = await scheduleStorage.createMany(user.id, [newItem]);
+          setSessions(res.sessions);
+          setCloudSynced(res.cloudSynced);
         }
       }
       setIsModalOpen(false);
@@ -453,15 +460,17 @@ export const PersonalScheduleView: React.FC = () => {
       completed_dates: Array.from(completed),
       missed_dates: Array.from(missed)
     };
-    const nextList = await scheduleStorage.update(user.id, updated);
-    setSessions(nextList);
+    const res = await scheduleStorage.update(user.id, updated);
+    setSessions(res.sessions);
+    setCloudSynced(res.cloudSynced);
   };
 
   const handleDeleteSession = async (session: ScheduleSession) => {
     if (!user?.id) return;
     if (!window.confirm(`Remover o horário das ${session.start_time} com ${session.student_name}?`)) return;
-    const nextList = await scheduleStorage.remove(user.id, session.id);
-    setSessions(nextList);
+    const res = await scheduleStorage.remove(user.id, session.id);
+    setSessions(res.sessions);
+    setCloudSynced(res.cloudSynced);
   };
 
   const handleWhatsAppConfirm = (session: ScheduleSession) => {
@@ -482,118 +491,137 @@ export const PersonalScheduleView: React.FC = () => {
   );
 
   return (
-    <div className="space-y-5 max-w-5xl mx-auto">
-      {/* Cabeçalho Premium da Agenda Privada */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-garden-dark via-garden-charcoal to-garden-black p-5 sm:p-7 text-white shadow-xl">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-500/20 border border-gold-400/40 text-gold-300 text-[11px] font-extrabold">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Bônus Exclusivo Garden Gold</span>
+    <div className="space-y-3 sm:space-y-4 max-w-5xl mx-auto">
+      {/* Cabeçalho Compacto da Agenda Privada (mesma proporção no celular e computador) */}
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-garden-dark via-garden-charcoal to-garden-black p-3.5 sm:p-5 text-white shadow-lg">
+        <div className="flex items-start sm:items-center justify-between gap-2.5">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold-500/20 border border-gold-400/40 text-gold-300 text-[10px] font-extrabold">
+                <Sparkles className="w-3 h-3" />
+                <span>Bônus</span>
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold">
-                <Lock className="w-3 h-3" />
-                <span>100% Privada</span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold">
+                <Lock className="w-2.5 h-2.5" />
+                <span>Privada</span>
               </span>
+              {cloudSynced !== null && (
+                <span
+                  title={
+                    cloudSynced
+                      ? 'Sincronizada na nuvem entre computador e celular'
+                      : 'Salva neste aparelho (aguardando tabela de nuvem no Supabase)'
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    cloudSynced
+                      ? 'bg-sky-500/15 border-sky-400/30 text-sky-300'
+                      : 'bg-amber-500/15 border-amber-400/30 text-amber-200'
+                  }`}
+                >
+                  {cloudSynced ? <Cloud className="w-2.5 h-2.5" /> : <Smartphone className="w-2.5 h-2.5" />}
+                  <span>{cloudSynced ? 'Nuvem' : 'Local'}</span>
+                </span>
+              )}
             </div>
 
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center gap-2.5">
-              <CalendarDays className="w-6 h-6 text-gold-400 shrink-0" />
-              <span>Minha Agenda de Treinos</span>
+            <h1 className="text-base sm:text-xl font-extrabold tracking-tight flex items-center gap-2">
+              <CalendarDays className="w-4 h-4 sm:w-5 sm:h-5 text-gold-400 shrink-0" />
+              <span className="truncate">Minha Agenda</span>
             </h1>
 
-            <p className="text-xs sm:text-sm text-gray-300 max-w-xl leading-relaxed">
-              Organize toda a sua rotina em um só lugar — alunos da Garden Gold, atendimentos em domicílio, condomínios, online ou outras academias.{' '}
-              <strong className="text-white">A administração não tem acesso à sua agenda</strong> — este espaço é 100% seu!
+            <p className="text-[11px] sm:text-xs text-gray-300 leading-snug">
+              Alunos da Garden, domicílio, condomínio ou online.{' '}
+              <strong className="text-white">A academia não tem acesso.</strong>
             </p>
           </div>
 
           <button
             type="button"
             onClick={() => openCreateModal()}
-            className="px-5 py-3 rounded-xl gold-gradient text-garden-black text-xs sm:text-sm font-black shadow-gold-sm hover:brightness-105 active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer shrink-0"
+            className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl gold-gradient text-garden-black text-[11px] sm:text-xs font-black shadow-gold-sm hover:brightness-105 active:scale-95 transition flex items-center gap-1.5 cursor-pointer shrink-0"
           >
-            <Plus className="w-4 h-4 stroke-[3]" />
-            <span>Agendar Horário</span>
+            <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3]" />
+            <span>Agendar</span>
           </button>
         </div>
 
-        {/* Mini Indicadores do Dia / Semana */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5 pt-5 border-t border-white/10">
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gold-500/20 text-gold-400 flex items-center justify-center shrink-0">
+        {/* Mini Indicadores Horizontais (3 colunas lado a lado tanto no celular quanto no PC) */}
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-3 mt-3 pt-3 border-t border-white/10">
+          <div className="bg-white/5 border border-white/10 rounded-xl p-2 sm:p-3 flex items-center gap-2">
+            <div className="hidden sm:flex w-8 h-8 rounded-lg bg-gold-500/20 text-gold-400 items-center justify-center shrink-0">
               <CalendarIcon className="w-4 h-4" />
             </div>
-            <div>
-              <span className="text-[10px] uppercase tracking-wider text-gray-400 font-bold block">
-                Treinos Hoje
+            <div className="min-w-0">
+              <span className="text-[9px] sm:text-[10px] uppercase tracking-wider text-gray-400 font-bold block">
+                Hoje
               </span>
-              <span className="text-sm font-extrabold text-white">
-                {todaySessions.length} aula(s){' '}
+              <span className="text-xs sm:text-sm font-extrabold text-white block truncate">
+                {todaySessions.length} aula(s)
                 {todaySessions.length > 0 && (
-                  <span className="text-xs font-semibold text-emerald-400">
-                    • {todayCompletedCount} feita(s)
+                  <span className="text-[10px] font-semibold text-emerald-400 ml-1">
+                    ({todayCompletedCount}✓)
                   </span>
                 )}
               </span>
             </div>
           </div>
 
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+          <div className="bg-white/5 border border-white/10 rounded-xl p-2 sm:p-3 flex items-center gap-2">
+            <div className="hidden sm:flex w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 items-center justify-center shrink-0">
               <Clock className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] uppercase tracking-wider text-gray-400 font-bold block">
-                Próximo Treino Hoje
+              <span className="text-[9px] sm:text-[10px] uppercase tracking-wider text-gray-400 font-bold block">
+                Próximo
               </span>
               {nextTodaySession ? (
-                <span className="text-sm font-extrabold text-white truncate block">
-                  {nextTodaySession.start_time} • {nextTodaySession.student_name.split(' ')[0]}
+                <span className="text-xs sm:text-sm font-extrabold text-white truncate block">
+                  {nextTodaySession.start_time} {nextTodaySession.student_name.split(' ')[0]}
                 </span>
               ) : (
-                <span className="text-xs font-semibold text-gray-400">
-                  {todaySessions.length > 0 ? 'Todos finalizados por hoje!' : 'Agenda livre hoje'}
+                <span className="text-[11px] sm:text-xs font-semibold text-gray-400 truncate block">
+                  {todaySessions.length > 0 ? 'Finalizado' : 'Livre'}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
+          <div className="bg-white/5 border border-white/10 rounded-xl p-2 sm:p-3 flex items-center gap-2">
+            <div className="hidden sm:flex w-8 h-8 rounded-lg bg-sky-500/20 text-sky-400 items-center justify-center shrink-0">
               <Repeat className="w-4 h-4" />
             </div>
-            <div>
-              <span className="text-[10px] uppercase tracking-wider text-gray-400 font-bold block">
-                Total na Semana
+            <div className="min-w-0">
+              <span className="text-[9px] sm:text-[10px] uppercase tracking-wider text-gray-400 font-bold block">
+                Semana
               </span>
-              <span className="text-sm font-extrabold text-white">
-                {weeklyStats.totalSessions} aula(s){' '}
-                <span className="text-xs font-semibold text-gold-300">({weeklyStats.hoursLabel})</span>
+              <span className="text-xs sm:text-sm font-extrabold text-white block truncate">
+                {weeklyStats.totalSessions}{' '}
+                <span className="text-[10px] sm:text-xs font-semibold text-gold-300">
+                  ({weeklyStats.hoursLabel})
+                </span>
               </span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Barra de Controles da Semana e Filtro */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-white border border-gray-100 shadow-card space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      {/* Barra Compacta de Semana, Alternador Dia/Semana e Faixa Seg-Dom */}
+      <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl bg-white border border-gray-100 shadow-card space-y-2.5 sm:space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Navegação Semanal */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={() => handleChangeWeek(weekOffset - 1)}
-              className="p-2 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-600 transition cursor-pointer"
+              className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600 transition cursor-pointer"
               title="Semana anterior"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => handleChangeWeek(0)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
                 weekOffset === 0
                   ? 'bg-gold-50 border-gold-300 text-gold-900'
                   : 'border-gray-200 text-gray-600 hover:bg-gray-50'
@@ -604,52 +632,52 @@ export const PersonalScheduleView: React.FC = () => {
             <button
               type="button"
               onClick={() => handleChangeWeek(weekOffset + 1)}
-              className="p-2 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-600 transition cursor-pointer"
+              className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600 transition cursor-pointer"
               title="Próxima semana"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
-            <span className="text-xs sm:text-sm font-extrabold text-garden-dark ml-1">
+            <span className="text-[11px] sm:text-xs font-extrabold text-garden-dark ml-0.5 truncate">
               {weekRangeLabel}
             </span>
           </div>
 
-          {/* Busca + Modo de Visualização */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          {/* Busca + Alternador Dia / Semana */}
+          <div className="flex items-center gap-1.5 w-full sm:w-auto justify-between sm:justify-end">
+            <div className="relative flex-1 sm:flex-initial">
+              <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
-                placeholder="Filtrar aluno..."
+                placeholder="Filtrar..."
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                className="w-full sm:w-48 pl-8 pr-3 py-2 rounded-xl border border-gray-200 text-xs outline-none focus:ring-2 focus:ring-gold-500"
+                className="w-full sm:w-40 pl-7 pr-2.5 py-1.5 rounded-lg border border-gray-200 text-[11px] outline-none focus:ring-2 focus:ring-gold-500"
               />
             </div>
 
-            <div className="inline-flex bg-gray-100 p-1 rounded-xl">
+            <div className="inline-flex bg-gray-100 p-0.5 rounded-lg shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('day')}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${
                   viewMode === 'day'
                     ? 'bg-white text-garden-dark shadow-2xs'
                     : 'text-gray-500 hover:text-gray-800'
                 }`}
               >
-                <List className="w-3.5 h-3.5" />
+                <List className="w-3 h-3" />
                 <span>Dia</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('week')}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${
                   viewMode === 'week'
                     ? 'bg-white text-garden-dark shadow-2xs'
                     : 'text-gray-500 hover:text-gray-800'
                 }`}
               >
-                <LayoutGrid className="w-3.5 h-3.5" />
+                <LayoutGrid className="w-3 h-3" />
                 <span>Semana</span>
               </button>
             </div>
@@ -657,7 +685,7 @@ export const PersonalScheduleView: React.FC = () => {
         </div>
 
         {/* Faixa de Dias da Semana (Seg a Dom) */}
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2">
           {weekDays.map(wd => {
             const count = getSessionsForDate(wd.iso, wd.day).length;
             const isSelected = viewMode === 'day' && selectedDayInfo.iso === wd.iso;
@@ -670,30 +698,30 @@ export const PersonalScheduleView: React.FC = () => {
                   setSelectedDateISO(wd.iso);
                   setViewMode('day');
                 }}
-                className={`p-2 sm:p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center gap-0.5 ${
+                className={`py-1.5 px-0.5 sm:p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-0.5 ${
                   isSelected
-                    ? 'bg-garden-dark text-white border-garden-dark shadow-md scale-[1.02]'
+                    ? 'bg-garden-dark text-white border-garden-dark shadow-sm'
                     : wd.isToday
                     ? 'bg-gold-50/90 border-gold-300 text-garden-dark hover:bg-gold-100/70'
                     : 'bg-gray-50/70 border-gray-100 text-gray-700 hover:bg-gray-100/70'
                 }`}
               >
-                <span className={`text-[10px] font-bold uppercase ${isSelected ? 'text-gold-300' : 'text-gray-400'}`}>
+                <span className={`text-[9px] sm:text-[10px] font-bold uppercase ${isSelected ? 'text-gold-300' : 'text-gray-400'}`}>
                   {wd.short}
                 </span>
-                <span className={`text-sm sm:text-base font-black ${isSelected ? 'text-white' : 'text-gray-900'}`}>
+                <span className={`text-xs sm:text-sm font-black leading-none ${isSelected ? 'text-white' : 'text-gray-900'}`}>
                   {wd.dayNumber}
                 </span>
-                <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-full mt-0.5 ${
+                <span className={`text-[8px] sm:text-[9px] font-extrabold px-1.5 rounded-full ${
                   count > 0
                     ? isSelected
                       ? 'bg-gold-500 text-garden-black'
                       : 'bg-amber-100 text-amber-900'
                     : isSelected
-                    ? 'bg-white/10 text-gray-300'
+                    ? 'text-gray-400'
                     : 'text-gray-300'
                 }`}>
-                  {count > 0 ? `${count}` : '—'}
+                  {count > 0 ? `${count}` : '·'}
                 </span>
               </button>
             );
@@ -703,64 +731,64 @@ export const PersonalScheduleView: React.FC = () => {
 
       {/* Conteúdo Principal: Visão do Dia OU Grade Semanal */}
       {loading ? (
-        <div className="p-10 rounded-3xl bg-white border border-gray-100 shadow-card text-center text-xs text-gray-400">
+        <div className="p-8 rounded-2xl bg-white border border-gray-100 shadow-card text-center text-xs text-gray-400">
           Carregando sua agenda privada...
         </div>
       ) : viewMode === 'day' ? (
-        <div className="p-4 sm:p-6 rounded-3xl bg-white border border-gray-100 shadow-card space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-extrabold text-garden-dark">
-                  {selectedDayInfo.full}, {selectedDayInfo.dayNumber} de {selectedDayInfo.monthShort}
+        <div className="p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-white border border-gray-100 shadow-card space-y-3">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-gray-100">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h2 className="text-sm sm:text-base font-extrabold text-garden-dark truncate">
+                  {selectedDayInfo.full}, {selectedDayInfo.dayNumber} {selectedDayInfo.monthShort}
                 </h2>
                 {selectedDayInfo.isToday && (
-                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-gold-100 text-gold-900 border border-gold-300">
+                  <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-gold-100 text-gold-900 border border-gold-300">
                     Hoje
                   </span>
                 )}
               </div>
-              <p className="text-xs text-gray-400">
+              <p className="text-[11px] text-gray-400">
                 {selectedDaySessions.length === 0
-                  ? 'Nenhum treino agendado para este dia.'
-                  : `${selectedDaySessions.length} horário(s) agendado(s) neste dia`}
+                  ? 'Nenhum treino agendado'
+                  : `${selectedDaySessions.length} horário(s) agendado(s)`}
               </p>
             </div>
 
             <button
               type="button"
               onClick={() => openCreateModal(selectedDayInfo.day, selectedDayInfo.iso)}
-              className="px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-extrabold flex items-center gap-1 transition cursor-pointer shrink-0"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Adicionar neste dia</span>
+              <span>Adicionar</span>
             </button>
           </div>
 
           {selectedDaySessions.length === 0 ? (
-            <div className="py-10 px-4 text-center rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50/50 space-y-3">
-              <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
-                <CalendarDays className="w-6 h-6" />
+            <div className="py-6 px-3 text-center rounded-2xl border border-dashed border-gray-200 bg-gray-50/50 space-y-2">
+              <div className="w-9 h-9 mx-auto rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                <CalendarDays className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-extrabold text-gray-800">
+                <h3 className="text-xs sm:text-sm font-extrabold text-gray-800">
                   Dia livre na sua agenda
                 </h3>
-                <p className="text-xs text-gray-500 max-w-sm mx-auto mt-1">
-                  Cadastre os horários fixos dos seus alunos (ex: Seg/Qua/Sex às 07:00) ou aulas avulsas para controlar sua rotina.
+                <p className="text-[11px] text-gray-500 max-w-xs mx-auto mt-0.5">
+                  Cadastre horários fixos (ex: Seg/Qua/Sex às 07:00) ou aulas avulsas.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => openCreateModal(selectedDayInfo.day, selectedDayInfo.iso)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gold-gradient text-garden-black text-xs font-extrabold shadow-gold-sm hover:brightness-105 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl gold-gradient text-garden-black text-xs font-extrabold shadow-gold-sm hover:brightness-105 transition cursor-pointer"
               >
-                <Plus className="w-4 h-4" />
-                <span>Agendar Primeiro Horário</span>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Agendar Horário</span>
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {selectedDaySessions.map(session => {
                 const style = COLOR_STYLES[session.color || 'gold'];
                 const endTime = addMinutesToTime(session.start_time, session.duration_minutes || 60);
@@ -770,7 +798,7 @@ export const PersonalScheduleView: React.FC = () => {
                 return (
                   <div
                     key={session.id}
-                    className={`relative rounded-2xl border p-4 pl-5 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 overflow-hidden ${
+                    className={`relative rounded-xl sm:rounded-2xl border p-2.5 sm:p-3.5 pl-3.5 sm:pl-4 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 overflow-hidden ${
                       isCompleted
                         ? 'bg-emerald-50/50 border-emerald-200'
                         : isMissed
@@ -780,25 +808,25 @@ export const PersonalScheduleView: React.FC = () => {
                   >
                     {/* Barra lateral colorida */}
                     <div
-                      className={`absolute left-0 top-0 bottom-0 w-1.5 ${
+                      className={`absolute left-0 top-0 bottom-0 w-1 sm:w-1.5 ${
                         isCompleted ? 'bg-emerald-500' : isMissed ? 'bg-rose-400' : style.bar
                       }`}
                     />
 
-                    <div className="flex items-start sm:items-center gap-3.5">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                       {/* Bloco de Horário */}
-                      <div className="px-3 py-2 rounded-xl bg-white border border-gray-200/80 text-center shrink-0 min-w-[82px] shadow-2xs">
-                        <span className="text-sm font-black text-gray-900 block leading-tight">
+                      <div className="px-2 sm:px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-white border border-gray-200/80 text-center shrink-0 min-w-[66px] sm:min-w-[76px] shadow-2xs">
+                        <span className="text-xs sm:text-sm font-black text-gray-900 block leading-tight">
                           {session.start_time}
                         </span>
-                        <span className="text-[10px] font-semibold text-gray-400 block">
+                        <span className="text-[9px] sm:text-[10px] font-semibold text-gray-400 block">
                           até {endTime}
                         </span>
                       </div>
 
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className={`text-sm font-extrabold ${
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h3 className={`text-xs sm:text-sm font-extrabold truncate ${
                             isCompleted
                               ? 'text-emerald-950 line-through decoration-emerald-500/60'
                               : isMissed
@@ -809,40 +837,40 @@ export const PersonalScheduleView: React.FC = () => {
                           </h3>
 
                           {session.is_recurring ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/90 text-gray-700 border border-gray-200">
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-white/90 text-gray-700 border border-gray-200">
                               <Repeat className="w-2.5 h-2.5 text-amber-600" />
                               Fixo
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                            <span className="inline-flex items-center text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
                               Avulso
                             </span>
                           )}
 
                           {session.location && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/90 text-gray-700 border border-gray-200">
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-white/90 text-gray-700 border border-gray-200">
                               <MapPin className="w-2.5 h-2.5 text-gold-600" />
                               {session.location}
                             </span>
                           )}
 
                           {isCompleted && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                              <CheckCircle2 className="w-3 h-3" />
-                              Treino Concluído
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                              <CheckCircle2 className="w-2.5 h-2.5" />
+                              Feito
                             </span>
                           )}
 
                           {isMissed && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
-                              <XCircle className="w-3 h-3" />
-                              Falta / Remarcado
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                              <XCircle className="w-2.5 h-2.5" />
+                              Falta
                             </span>
                           )}
                         </div>
 
                         {session.notes && (
-                          <p className="text-xs text-gray-600 font-medium">
+                          <p className="text-[11px] text-gray-600 font-medium truncate">
                             {session.notes}
                           </p>
                         )}
@@ -850,18 +878,18 @@ export const PersonalScheduleView: React.FC = () => {
                     </div>
 
                     {/* Ações Rápidas da Aula */}
-                    <div className="flex flex-wrap items-center gap-1.5 self-end sm:self-center">
+                    <div className="flex items-center justify-end gap-1 shrink-0 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-black/5">
                       <button
                         type="button"
                         onClick={() => handleToggleStatus(session, selectedDayInfo.iso, 'completed')}
                         title="Marcar aula como concluída"
-                        className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition cursor-pointer border ${
+                        className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold flex items-center gap-1 transition cursor-pointer border ${
                           isCompleted
                             ? 'bg-emerald-600 text-white border-emerald-600'
                             : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'
                         }`}
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <CheckCircle2 className="w-3 h-3" />
                         <span>{isCompleted ? 'Feito' : 'Concluir'}</span>
                       </button>
 
@@ -869,13 +897,13 @@ export const PersonalScheduleView: React.FC = () => {
                         type="button"
                         onClick={() => handleToggleStatus(session, selectedDayInfo.iso, 'missed')}
                         title="Marcar falta ou remarcação"
-                        className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition cursor-pointer border ${
+                        className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold flex items-center gap-1 transition cursor-pointer border ${
                           isMissed
                             ? 'bg-rose-600 text-white border-rose-600'
                             : 'bg-white text-rose-600 border-rose-200 hover:bg-rose-50'
                         }`}
                       >
-                        <XCircle className="w-3.5 h-3.5" />
+                        <XCircle className="w-3 h-3" />
                         <span>Falta</span>
                       </button>
 
@@ -883,7 +911,7 @@ export const PersonalScheduleView: React.FC = () => {
                         type="button"
                         onClick={() => handleWhatsAppConfirm(session)}
                         title="Confirmar horário via WhatsApp"
-                        className="p-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-600 border border-gray-200 transition cursor-pointer"
+                        className="p-1.5 rounded-lg bg-white hover:bg-emerald-50 text-emerald-600 border border-gray-200 transition cursor-pointer"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
                       </button>
@@ -892,7 +920,7 @@ export const PersonalScheduleView: React.FC = () => {
                         type="button"
                         onClick={() => openEditModal(session)}
                         title="Editar horário"
-                        className="p-2 rounded-xl bg-white hover:bg-gold-50 text-gray-500 hover:text-gold-700 border border-gray-200 transition cursor-pointer"
+                        className="p-1.5 rounded-lg bg-white hover:bg-gold-50 text-gray-500 hover:text-gold-700 border border-gray-200 transition cursor-pointer"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
@@ -901,7 +929,7 @@ export const PersonalScheduleView: React.FC = () => {
                         type="button"
                         onClick={() => handleDeleteSession(session)}
                         title="Excluir horário"
-                        className="p-2 rounded-xl bg-white hover:bg-rose-50 text-gray-400 hover:text-rose-600 border border-gray-200 transition cursor-pointer"
+                        className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-gray-400 hover:text-rose-600 border border-gray-200 transition cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -913,104 +941,111 @@ export const PersonalScheduleView: React.FC = () => {
           )}
         </div>
       ) : (
-        /* Visão Grade Semanal (Seg a Dom) */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3">
-          {weekDays.map(wd => {
-            const list = getSessionsForDate(wd.iso, wd.day);
-            return (
-              <div
-                key={wd.iso}
-                className={`rounded-2xl border p-3 flex flex-col min-h-[260px] ${
-                  wd.isToday
-                    ? 'bg-gold-50/40 border-gold-300 shadow-xs'
-                    : 'bg-white border-gray-100 shadow-card'
-                }`}
-              >
-                <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-gray-100">
-                  <div>
-                    <span className={`text-[10px] font-extrabold uppercase block ${wd.isToday ? 'text-gold-700' : 'text-gray-400'}`}>
-                      {wd.short}
-                    </span>
-                    <span className="text-sm font-black text-gray-900">
-                      {wd.dayNumber} {wd.monthShort}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => openCreateModal(wd.day, wd.iso)}
-                    title={`Adicionar horário em ${wd.full}`}
-                    className="p-1.5 rounded-lg bg-gray-100 hover:bg-amber-100 text-gray-600 hover:text-amber-900 transition cursor-pointer"
+        /* Visão Grade Semanal (Seg a Dom lado a lado igual ao computador, com rolagem lateral suave no celular) */
+        <div className="space-y-1.5">
+          <p className="text-[10px] text-gray-400 text-center font-semibold lg:hidden">
+            ← Arraste para o lado para visualizar toda a semana →
+          </p>
+          <div className="overflow-x-auto pb-2 -mx-1 px-1">
+            <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 min-w-[680px]">
+              {weekDays.map(wd => {
+                const list = getSessionsForDate(wd.iso, wd.day);
+                return (
+                  <div
+                    key={wd.iso}
+                    className={`rounded-2xl border p-2 sm:p-2.5 flex flex-col min-h-[200px] sm:min-h-[240px] ${
+                      wd.isToday
+                        ? 'bg-gold-50/40 border-gold-300 shadow-xs'
+                        : 'bg-white border-gray-100 shadow-card'
+                    }`}
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                    <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-gray-100">
+                      <div>
+                        <span className={`text-[9px] sm:text-[10px] font-extrabold uppercase block ${wd.isToday ? 'text-gold-700' : 'text-gray-400'}`}>
+                          {wd.short}
+                        </span>
+                        <span className="text-xs sm:text-sm font-black text-gray-900">
+                          {wd.dayNumber} {wd.monthShort}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openCreateModal(wd.day, wd.iso)}
+                        title={`Adicionar horário em ${wd.full}`}
+                        className="p-1 rounded-lg bg-gray-100 hover:bg-amber-100 text-gray-600 hover:text-amber-900 transition cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
 
-                {list.length === 0 ? (
-                  <div className="flex-1 flex items-center justify-center text-[11px] text-gray-300 font-medium text-center px-1">
-                    Livre
-                  </div>
-                ) : (
-                  <div className="space-y-2 flex-1">
-                    {list.map(session => {
-                      const style = COLOR_STYLES[session.color || 'gold'];
-                      const isCompleted = (session.completed_dates || []).includes(wd.iso);
-                      const isMissed = (session.missed_dates || []).includes(wd.iso);
+                    {list.length === 0 ? (
+                      <div className="flex-1 flex items-center justify-center text-[10px] text-gray-300 font-medium text-center px-1">
+                        Livre
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 flex-1">
+                        {list.map(session => {
+                          const style = COLOR_STYLES[session.color || 'gold'];
+                          const isCompleted = (session.completed_dates || []).includes(wd.iso);
+                          const isMissed = (session.missed_dates || []).includes(wd.iso);
 
-                      return (
-                        <div
-                          key={session.id}
-                          onClick={() => {
-                            setSelectedDateISO(wd.iso);
-                            setViewMode('day');
-                          }}
-                          className={`p-2 rounded-xl border text-left cursor-pointer transition hover:shadow-xs relative overflow-hidden pl-2.5 ${
-                            isCompleted
-                              ? 'bg-emerald-50 border-emerald-200'
-                              : isMissed
-                              ? 'bg-rose-50 border-rose-200 opacity-70'
-                              : `${style.bg} ${style.border}`
-                          }`}
-                        >
-                          <div className={`absolute left-0 top-0 bottom-0 w-1 ${
-                            isCompleted ? 'bg-emerald-500' : isMissed ? 'bg-rose-400' : style.bar
-                          }`} />
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-[11px] font-black text-gray-900">
-                              {session.start_time}
-                            </span>
-                            {isCompleted && <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />}
-                            {isMissed && <XCircle className="w-3 h-3 text-rose-500 shrink-0" />}
-                          </div>
-                          <p className="text-[11px] font-bold text-gray-800 truncate mt-0.5">
-                            {session.student_name}
-                          </p>
-                          {session.location && (
-                            <p className="text-[10px] text-amber-800 font-semibold truncate flex items-center gap-0.5">
-                              <MapPin className="w-2.5 h-2.5 shrink-0" />
-                              <span className="truncate">{session.location}</span>
-                            </p>
-                          )}
-                          {session.notes && (
-                            <p className="text-[10px] text-gray-500 truncate">
-                              {session.notes}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
+                          return (
+                            <div
+                              key={session.id}
+                              onClick={() => {
+                                setSelectedDateISO(wd.iso);
+                                setViewMode('day');
+                              }}
+                              className={`p-1.5 sm:p-2 rounded-xl border text-left cursor-pointer transition hover:shadow-xs relative overflow-hidden pl-2 ${
+                                isCompleted
+                                  ? 'bg-emerald-50 border-emerald-200'
+                                  : isMissed
+                                  ? 'bg-rose-50 border-rose-200 opacity-70'
+                                  : `${style.bg} ${style.border}`
+                              }`}
+                            >
+                              <div className={`absolute left-0 top-0 bottom-0 w-1 ${
+                                isCompleted ? 'bg-emerald-500' : isMissed ? 'bg-rose-400' : style.bar
+                              }`} />
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-[10px] sm:text-[11px] font-black text-gray-900">
+                                  {session.start_time}
+                                </span>
+                                {isCompleted && <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />}
+                                {isMissed && <XCircle className="w-3 h-3 text-rose-500 shrink-0" />}
+                              </div>
+                              <p className="text-[10px] sm:text-[11px] font-bold text-gray-800 truncate mt-0.5">
+                                {session.student_name}
+                              </p>
+                              {session.location && (
+                                <p className="text-[9px] text-amber-800 font-semibold truncate flex items-center gap-0.5">
+                                  <MapPin className="w-2.5 h-2.5 shrink-0" />
+                                  <span className="truncate">{session.location}</span>
+                                </p>
+                              )}
+                              {session.notes && (
+                                <p className="text-[9px] text-gray-500 truncate">
+                                  {session.notes}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
       {/* Rodapé de Privacidade */}
-      <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80 flex items-center justify-center gap-2 text-[11px] text-gray-500 text-center">
-        <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+      <div className="p-2.5 sm:p-3 rounded-xl sm:rounded-2xl bg-gray-50 border border-gray-200/80 flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] text-gray-500 text-center">
+        <Lock className="w-3 h-3 text-emerald-600 shrink-0" />
         <span>
-          <strong>Privacidade garantida:</strong> seus horários são pessoais e não aparecem no painel da coordenação/administração.
+          <strong>Privacidade garantida:</strong> seus horários são pessoais e não aparecem para a administração.
         </span>
       </div>
 
