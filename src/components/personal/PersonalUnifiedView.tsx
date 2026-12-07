@@ -95,6 +95,7 @@ export const PersonalUnifiedView: React.FC = () => {
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [addingStudent, setAddingStudent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -179,18 +180,48 @@ export const PersonalUnifiedView: React.FC = () => {
   const handleQuickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
-    if (!newName.trim()) return;
+    if (!newName.trim() || addingStudent) return;
 
-    const res = await addStudent(newName, newPhone);
-    if (res.success && res.student) {
-      // Já inclui automaticamente o novo aluno na lista do mês atual
-      setSelectedStudentIds(prev => [res.student!.id, ...prev]);
-      setNewName('');
-      setNewPhone('');
-      setSaveMessage(`Aluno "${res.student.full_name}" adicionado e marcado para o mês!`);
-      setTimeout(() => setSaveMessage(null), 3000);
-    } else {
-      setErrorMessage(res.error || 'Erro ao adicionar aluno.');
+    setAddingStudent(true);
+    try {
+      const res = await addStudent(newName, newPhone);
+      if (res.success && res.student) {
+        const activeIds = new Set([...students.map(s => s.id), res.student.id]);
+        const nextSelectedIds = Array.from(
+          new Set([res.student.id, ...selectedStudentIds.filter(id => activeIds.has(id))])
+        );
+
+        setSelectedStudentIds(nextSelectedIds);
+        setNewName('');
+        setNewPhone('');
+
+        // Salva e envia automaticamente a competência do mês atualizada
+        const confirmRes = await confirmRegistration(
+          settings.active_competence,
+          nextSelectedIds,
+          currentRegistration?.notes
+        );
+
+        if (confirmRes.success) {
+          confetti({
+            particleCount: 70,
+            spread: 60,
+            origin: { y: 0.6 }
+          });
+          setSaveMessage(
+            `Aluno "${res.student.full_name}" adicionado e competência de ${formatCompetenceLabel(settings.active_competence)} salva e enviada automaticamente!`
+          );
+          setTimeout(() => setSaveMessage(null), 4000);
+        } else {
+          setErrorMessage(
+            confirmRes.error || 'Aluno adicionado, mas houve um erro ao enviar a competência automaticamente.'
+          );
+        }
+      } else {
+        setErrorMessage(res.error || 'Erro ao adicionar aluno.');
+      }
+    } finally {
+      setAddingStudent(false);
     }
   };
 
@@ -676,12 +707,16 @@ export const PersonalUnifiedView: React.FC = () => {
           />
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-xl gold-gradient text-garden-black text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-gold-sm hover:brightness-105 active:scale-95 transition cursor-pointer shrink-0"
+            disabled={addingStudent}
+            className="px-5 py-2.5 rounded-xl gold-gradient text-garden-black text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-gold-sm hover:brightness-105 active:scale-95 transition cursor-pointer shrink-0 disabled:opacity-50"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Adicionar</span>
+            <span>{addingStudent ? 'Salvando e Enviando...' : 'Adicionar'}</span>
           </button>
         </form>
+        <p className="text-[11px] text-gray-400 mt-2">
+          Ao adicionar um novo aluno, sua relação de {formatCompetenceLabel(settings.active_competence)} é salva e enviada automaticamente.
+        </p>
       </div>
 
       {/* Lista de Alunos do Mês */}
