@@ -7,7 +7,7 @@ import { formatWhatsAppReminder, openWhatsAppUrl } from '../../utils/whatsappUti
 import { formatEmailReminder, openEmailClient } from '../../utils/emailUtils';
 import { Badge } from '../common/Badge';
 import { PersonalDetailsModal } from './PersonalDetailsModal';
-import { Search, Eye, Users, MessageCircle, Mail, UserPlus, AlertCircle } from 'lucide-react';
+import { Search, Eye, Users, MessageCircle, Mail, UserPlus, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 
 interface PersonalTrainersListProps {
@@ -19,10 +19,38 @@ export const PersonalTrainersList: React.FC<PersonalTrainersListProps> = ({
   selectedPersonalId,
   onClearSelected
 }) => {
-  const { personalsSummaries, settings, updatePaymentStatus, updatePersonalProfile, refreshData } = useData();
+  const {
+    personalsSummaries,
+    settings,
+    updatePaymentStatus,
+    updatePersonalProfile,
+    confirmRegistrationForPersonal,
+    refreshData
+  } = useData();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'confirmed' | 'pending'>('all');
   const [viewingPersonal, setViewingPersonal] = useState<PersonalTrainerSummary | null>(null);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+
+  const activeViewingPersonal = viewingPersonal
+    ? personalsSummaries.find(p => p.profile.id === viewingPersonal.profile.id) || viewingPersonal
+    : null;
+
+  const handleConfirmCompetence = async (item: PersonalTrainerSummary) => {
+    const compLabel = formatCompetenceLabel(settings.active_competence);
+    if (!window.confirm(`Confirmar a competência de ${compLabel} para ${item.profile.full_name} com ${item.current_month_count} aluno(s)?`)) {
+      return;
+    }
+    setConfirmingId(item.profile.id);
+    try {
+      const res = await confirmRegistrationForPersonal(item.profile.id, settings.active_competence);
+      if (!res.success) {
+        alert(res.error || 'Erro ao confirmar competência do personal.');
+      }
+    } finally {
+      setConfirmingId(null);
+    }
+  };
 
   // Modal de cadastro de novo personal
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
@@ -305,6 +333,16 @@ export const PersonalTrainersList: React.FC<PersonalTrainersListProps> = ({
                             >
                               <Mail className="w-4 h-4 text-sky-600" />
                             </button>
+                            <button
+                              type="button"
+                              disabled={confirmingId === item.profile.id}
+                              onClick={() => handleConfirmCompetence(item)}
+                              title={`Confirmar competência de ${formatCompetenceLabel(settings.active_competence)} pelo administrador`}
+                              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold inline-flex items-center gap-1 shadow-xs transition cursor-pointer disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{confirmingId === item.profile.id ? 'Confirmando...' : 'Confirmar Mês'}</span>
+                            </button>
                           </>
                         )}
                         <button
@@ -325,9 +363,9 @@ export const PersonalTrainersList: React.FC<PersonalTrainersListProps> = ({
       </div>
 
       {/* Modal de Detalhes do Personal */}
-      {viewingPersonal && (
+      {activeViewingPersonal && (
         <PersonalDetailsModal
-          summary={viewingPersonal}
+          summary={activeViewingPersonal}
           onClose={handleCloseModal}
         />
       )}

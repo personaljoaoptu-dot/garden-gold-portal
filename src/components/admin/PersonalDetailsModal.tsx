@@ -41,10 +41,28 @@ export const PersonalDetailsModal: React.FC<PersonalDetailsModalProps> = ({
     students,
     toggleStudentVerification,
     verifyAllPersonalStudents,
+    confirmRegistrationForPersonal,
     updatePersonalProfile,
     getRedemptionsForPersonal,
     markRedemptionDelivered
   } = useData();
+  const [confirmingCompetence, setConfirmingCompetence] = useState(false);
+
+  const handleConfirmPersonalCompetence = async () => {
+    const compLabel = formatCompetenceLabel(settings.active_competence);
+    if (!window.confirm(`Confirmar a competência de ${compLabel} para ${summary.profile.full_name} com ${personalStudents.length} aluno(s)?`)) {
+      return;
+    }
+    setConfirmingCompetence(true);
+    try {
+      const res = await confirmRegistrationForPersonal(summary.profile.id, settings.active_competence);
+      if (!res.success) {
+        alert(res.error || 'Erro ao confirmar competência.');
+      }
+    } finally {
+      setConfirmingCompetence(false);
+    }
+  };
   const history = getHistoricalRegistrations(summary.profile.id);
   const personalRedemptions = getRedemptionsForPersonal(summary.profile.id);
 
@@ -220,9 +238,19 @@ export const PersonalDetailsModal: React.FC<PersonalDetailsModalProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {summary.current_month_status !== 'confirmed' && (
-              <div className="flex items-center gap-1.5 mr-1">
+              <div className="flex flex-wrap items-center gap-1.5 mr-1">
+                <button
+                  type="button"
+                  disabled={confirmingCompetence}
+                  onClick={handleConfirmPersonalCompetence}
+                  title={`Confirmar competência de ${formatCompetenceLabel(settings.active_competence)} pelo administrador`}
+                  className="px-2.5 py-1 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1 shadow-2xs transition cursor-pointer disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{confirmingCompetence ? 'Confirmando...' : 'Confirmar Mês'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => handleOpenWhatsApp(summary.profile.phone)}

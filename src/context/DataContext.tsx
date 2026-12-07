@@ -35,6 +35,7 @@ interface DataContextType {
   getHistoricalRegistrations: (personalId?: string) => MonthlyRegistration[];
   getRegistrationStudents: (registrationId: string) => MonthlyRegistrationStudent[];
   confirmRegistration: (competence: string, studentIds: string[], notes?: string) => Promise<{ success: boolean; error?: string }>;
+  confirmRegistrationForPersonal: (personalId: string, competence?: string, notes?: string) => Promise<{ success: boolean; error?: string }>;
   updatePaymentStatus: (registrationId: string, status: 'pending' | 'paid') => Promise<boolean>;
   toggleStudentVerification: (studentId: string, isVerified: boolean) => Promise<boolean>;
   verifyAllPersonalStudents: (personalId: string) => Promise<boolean>;
@@ -244,6 +245,23 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res;
   };
 
+  const confirmRegistrationForPersonal = async (
+    personalId: string,
+    competence?: string,
+    notes?: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    const targetComp = competence || settings.active_competence;
+    const personalStudentIds = students
+      .filter(s => s.personal_id === personalId)
+      .map(s => s.id);
+
+    const res = await api.confirmRegistration(personalId, targetComp, personalStudentIds, notes);
+    if (res.success) {
+      await refreshData();
+    }
+    return res;
+  };
+
   const updatePaymentStatus = async (registrationId: string, status: 'pending' | 'paid'): Promise<boolean> => {
     const ok = await api.updatePaymentStatus(registrationId, status);
     if (ok) {
@@ -447,6 +465,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         getHistoricalRegistrations,
         getRegistrationStudents,
         confirmRegistration,
+        confirmRegistrationForPersonal,
         updatePaymentStatus,
         toggleStudentVerification,
         verifyAllPersonalStudents,

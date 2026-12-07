@@ -42,8 +42,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     registrations,
     redemptions,
     markRedemptionDelivered,
+    confirmRegistrationForPersonal,
     updatePersonalProfile
   } = useData();
+  const [confirmingPersonalId, setConfirmingPersonalId] = useState<string | null>(null);
+
+  const handleConfirmPersonalMonth = async (personalId: string, fullName: string, count: number) => {
+    const compLabel = formatCompetenceLabel(settings.active_competence);
+    if (!window.confirm(`Confirmar a competência de ${compLabel} para ${fullName} com ${count} aluno(s)?`)) {
+      return;
+    }
+    setConfirmingPersonalId(personalId);
+    try {
+      const res = await confirmRegistrationForPersonal(personalId, settings.active_competence);
+      if (!res.success) {
+        alert(res.error || 'Erro ao confirmar competência.');
+      }
+    } finally {
+      setConfirmingPersonalId(null);
+    }
+  };
 
   // Validação de Vouchers na Recepção
   const [voucherCodeInput, setVoucherCodeInput] = useState('');
@@ -652,7 +670,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <Mail className="w-3.5 h-3.5 text-sky-600" />
                         <span>E-mail</span>
                       </button>
-                      <Badge status="pending" label="Pendente" />
+                      <button
+                        type="button"
+                        disabled={confirmingPersonalId === item.profile.id}
+                        onClick={() => handleConfirmPersonalMonth(item.profile.id, item.profile.full_name, item.current_month_count)}
+                        title={`Confirmar competência de ${formatCompetenceLabel(settings.active_competence)} pelo administrador`}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs transition cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{confirmingPersonalId === item.profile.id ? 'Confirmando...' : 'Confirmar Mês'}</span>
+                      </button>
                     </div>
                   </div>
                 ))}
