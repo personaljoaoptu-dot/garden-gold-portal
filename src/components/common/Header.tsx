@@ -7,9 +7,10 @@ import { LogOut, Calendar, ShieldCheck, Dumbbell, UserCheck } from 'lucide-react
 interface HeaderProps {
   onToggleSidebar?: () => void;
   activeTab: string;
+  onOpenProfile?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, activeTab }) => {
+export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, activeTab, onOpenProfile }) => {
   const { user, logout, isSupabaseLive } = useAuth();
   const { settings } = useData();
 
@@ -60,16 +61,27 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, activeTab }) =>
           </div>
 
           <div className="flex items-center gap-2.5 pl-2 border-l border-gray-100">
-            <div className="text-right hidden sm:block">
-              <p className="text-xs font-bold text-garden-dark leading-tight">{user?.full_name}</p>
-              <p className="text-[11px] text-gray-400">
-                {user?.role === 'admin' ? 'Administrador' : `CREF: ${user?.cref}`}
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={user?.role === 'personal' ? onOpenProfile : undefined}
+              title={user?.role === 'personal' ? 'Editar meus dados cadastrais' : undefined}
+              className={`flex items-center gap-2.5 text-left ${
+                user?.role === 'personal' && onOpenProfile
+                  ? 'cursor-pointer hover:opacity-80 transition'
+                  : 'cursor-default'
+              }`}
+            >
+              <div className="text-right hidden sm:block">
+                <p className="text-xs font-bold text-garden-dark leading-tight">{user?.full_name}</p>
+                <p className="text-[11px] text-gray-400">
+                  {user?.role === 'admin' ? 'Administrador' : `CREF: ${user?.cref}`}
+                </p>
+              </div>
 
-            <div className="w-9 h-9 rounded-full bg-garden-muted border border-gold-300 flex items-center justify-center text-gold-700 font-bold text-xs">
-              {user?.full_name?.charAt(0) || 'U'}
-            </div>
+              <div className="w-9 h-9 rounded-full bg-garden-muted border border-gold-300 flex items-center justify-center text-gold-700 font-bold text-xs">
+                {user?.full_name?.charAt(0) || 'U'}
+              </div>
+            </button>
 
             <button
               onClick={() => logout()}

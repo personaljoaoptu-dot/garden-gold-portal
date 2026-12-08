@@ -239,6 +239,153 @@ export const api = {
     }
   },
 
+  async updateOwnProfile(
+    id: string,
+    data: {
+      full_name: string;
+      email: string;
+      phone: string;
+      current_password?: string;
+      new_password?: string;
+    }
+  ): Promise<{ success: boolean; profile?: Profile; error?: string }> {
+    const cleanName = data.full_name.trim();
+    const cleanEmail = data.email.trim().toLowerCase();
+    const cleanPhone = data.phone.trim();
+
+    if (!cleanName) {
+      return { success: false, error: 'Informe seu nome completo.' };
+    }
+    if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+      return { success: false, error: 'Informe um endereço de e-mail válido.' };
+    }
+    if (!cleanPhone || cleanPhone.replace(/\D/g, '').length < 10) {
+      return { success: false, error: 'Informe um telefone/WhatsApp válido com DDD (mínimo 10 dígitos).' };
+    }
+    if (data.new_password && data.new_password.length < 6) {
+      return { success: false, error: 'A nova senha deve conter no mínimo 6 caracteres.' };
+    }
+
+    const normalizeName = (s?: string | null) =>
+      (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const normalizeEmail = (s?: string | null) => (s || '').trim().toLowerCase();
+    const normalizePhone = (s?: string | null) => {
+      const d = (s || '').replace(/\D/g, '');
+      return d.length > 11 && d.startsWith('55') ? d.slice(2) : d;
+    };
+
+    const findConflict = (
+      profiles: Array<{ id: string; full_name?: string | null; email?: string | null; phone?: string | null }>
+    ): string | null => {
+      const targetName = normalizeName(cleanName);
+      const targetEmail = normalizeEmail(cleanEmail);
+      const targetPhone = normalizePhone(cleanPhone);
+
+      for (const p of profiles) {
+        if (p.id === id) continue;
+        if (targetEmail && normalizeEmail(p.email) === targetEmail) {
+          return 'Este endereço de e-mail já está em uso por outro personal trainer.';
+        }
+        if (targetPhone && normalizePhone(p.phone) === targetPhone) {
+          return 'Este telefone/WhatsApp já está em uso por outro personal trainer.';
+        }
+        if (targetName && normalizeName(p.full_name) === targetName) {
+          return 'Já existe outro personal trainer cadastrado com este nome completo.';
+        }
+      }
+      return null;
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      const { data: allProfiles, error: fetchErr } = await supabase
+        .from('profiles')
+        .select('id, full_name, email, phone, password_hash');
+
+      if (fetchErr || !allProfiles) {
+        return { success: false, error: 'Erro ao validar dados no servidor.' };
+      }
+
+      const currentRecord = allProfiles.find(p => p.id === id);
+      if (!currentRecord) {
+        return { success: false, error: 'Cadastro não encontrado.' };
+      }
+
+      if (data.new_password) {
+        if (!data.current_password || currentRecord.password_hash !== data.current_password) {
+          return { success: false, error: 'A senha atual informada está incorreta.' };
+        }
+      }
+
+      const conflict = findConflict(allProfiles);
+      if (conflict) {
+        return { success: false, error: conflict };
+      }
+
+      // Nunca inclui CREF nem role na atualização pelo próprio personal
+      const payload: Record<string, any> = {
+        full_name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        updated_at: new Date().toISOString()
+      };
+      if (data.new_password) {
+        payload.password_hash = data.new_password;
+      }
+
+      const { data: updated, error: updateErr } = await supabase
+        .from('profiles')
+        .update(payload)
+        .eq('id', id)
+        .select()
+        .single();
+
+      if (updateErr || !updated) {
+        return { success: false, error: 'Erro ao salvar seus dados no Supabase.' };
+      }
+      return { success: true, profile: updated as Profile };
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/profiles/${id}/self`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          full_name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
+          current_password: data.current_password,
+          new_password: data.new_password
+        })
+      });
+      const resData = await res.json();
+      if (res.ok && resData.success) {
+        return { success: true, profile: resData.profile };
+      }
+      return { success: false, error: resData.error || 'Erro ao atualizar seus dados.' };
+    } catch {
+      const profiles = MockStorageDatabase.getProfiles();
+      const current = profiles.find(p => p.id === id);
+      if (!current) return { success: false, error: 'Cadastro não encontrado.' };
+      if (data.new_password && current.passwordHash && current.passwordHash !== data.current_password) {
+        return { success: false, error: 'A senha atual informada está incorreta.' };
+      }
+      const conflict = findConflict(profiles);
+      if (conflict) return { success: false, error: conflict };
+
+      const now = new Date().toISOString();
+      const updatedProfile: Profile & { passwordHash?: string } = {
+        ...current,
+        full_name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        updated_at: now,
+        passwordHash: data.new_password ? data.new_password : current.passwordHash
+      };
+      MockStorageDatabase.saveProfiles(profiles.map(p => (p.id === id ? updatedProfile : p)));
+      return { success: true, profile: updatedProfile };
+    }
+  },
+
   async requestPasswordResetCode(
     cref: string
   ): Promise<{

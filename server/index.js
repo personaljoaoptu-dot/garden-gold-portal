@@ -455,6 +455,75 @@ app.put('/api/profiles/:id', (req, res) => {
   res.json({ success: true });
 });
 
+// Atualização dos dados cadastrais pelo próprio personal (CREF bloqueado)
+app.put('/api/profiles/:id/self', (req, res) => {
+  const { id } = req.params;
+  const { full_name, email, phone, current_password, new_password } = req.body || {};
+
+  const cleanName = String(full_name || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPhone = String(phone || '').trim();
+
+  if (!cleanName) {
+    return res.status(400).json({ success: false, error: 'Informe seu nome completo.' });
+  }
+  if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+    return res.status(400).json({ success: false, error: 'Informe um e-mail válido.' });
+  }
+  if (!cleanPhone || cleanPhone.replace(/\D/g, '').length < 10) {
+    return res.status(400).json({ success: false, error: 'Informe um telefone/WhatsApp válido com DDD.' });
+  }
+  if (new_password && String(new_password).length < 6) {
+    return res.status(400).json({ success: false, error: 'A nova senha deve ter no mínimo 6 caracteres.' });
+  }
+
+  const current = db.prepare('SELECT * FROM profiles WHERE id = ?').get(id);
+  if (!current) {
+    return res.status(404).json({ success: false, error: 'Perfil não encontrado.' });
+  }
+  if (new_password && current.password_hash !== String(current_password || '')) {
+    return res.status(400).json({ success: false, error: 'A senha atual informada está incorreta.' });
+  }
+
+  const normalizeName = (s) =>
+    (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const normalizePhone = (s) => {
+    const d = (s || '').replace(/\D/g, '');
+    return d.length > 11 && d.startsWith('55') ? d.slice(2) : d;
+  };
+
+  const others = db.prepare('SELECT id, full_name, email, phone FROM profiles WHERE id != ?').all(id);
+  for (const p of others) {
+    if ((p.email || '').trim().toLowerCase() === cleanEmail) {
+      return res.status(409).json({ success: false, error: 'Este e-mail já está em uso por outro personal.' });
+    }
+    if (normalizePhone(p.phone) === normalizePhone(cleanPhone)) {
+      return res.status(409).json({ success: false, error: 'Este telefone/WhatsApp já está em uso por outro personal.' });
+    }
+    if (normalizeName(p.full_name) === normalizeName(cleanName)) {
+      return res.status(409).json({ success: false, error: 'Já existe outro personal cadastrado com este nome completo.' });
+    }
+  }
+
+  const now = new Date().toISOString();
+  if (new_password) {
+    db.prepare(`
+      UPDATE profiles
+      SET full_name = ?, email = ?, phone = ?, password_hash = ?, updated_at = ?
+      WHERE id = ?
+    `).run(cleanName, cleanEmail, cleanPhone, String(new_password), now, id);
+  } else {
+    db.prepare(`
+      UPDATE profiles
+      SET full_name = ?, email = ?, phone = ?, updated_at = ?
+      WHERE id = ?
+    `).run(cleanName, cleanEmail, cleanPhone, now, id);
+  }
+
+  const updated = db.prepare('SELECT id, full_name, cref, role, phone, email, is_active, created_at, updated_at FROM profiles WHERE id = ?').get(id);
+  res.json({ success: true, profile: { ...updated, is_active: Boolean(updated.is_active) } });
+});
+
 // Redefinir senha pelo administrador
 app.put('/api/profiles/:id/password', (req, res) => {
   const { id } = req.params;

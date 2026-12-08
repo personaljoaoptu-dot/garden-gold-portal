@@ -11,6 +11,13 @@ interface AuthContextType {
   register: (fullName: string, cref: string, password: string, phone?: string, email?: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   updateProfile: (updated: Partial<Profile>) => Promise<boolean>;
+  saveOwnProfile: (data: {
+    full_name: string;
+    email: string;
+    phone: string;
+    current_password?: string;
+    new_password?: string;
+  }) => Promise<{ success: boolean; error?: string }>;
   resetDatabase: () => void;
 }
 
@@ -90,6 +97,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return true;
   };
 
+  const saveOwnProfile = async (data: {
+    full_name: string;
+    email: string;
+    phone: string;
+    current_password?: string;
+    new_password?: string;
+  }): Promise<{ success: boolean; error?: string }> => {
+    if (!user) return { success: false, error: 'Usuário não autenticado.' };
+    const res = await api.updateOwnProfile(user.id, data);
+    if (res.success && res.profile) {
+      setUser(res.profile);
+      MockStorageDatabase.setCurrentUser(res.profile);
+      return { success: true };
+    }
+    return { success: false, error: res.error || 'Erro ao salvar seus dados.' };
+  };
+
   const resetDatabase = async () => {
     await api.reset();
     MockStorageDatabase.resetToSeed();
@@ -107,6 +131,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         register,
         logout,
         updateProfile,
+        saveOwnProfile,
         resetDatabase
       }}
     >

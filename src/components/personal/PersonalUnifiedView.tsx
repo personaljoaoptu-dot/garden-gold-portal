@@ -27,7 +27,11 @@ import { parseBenefitsRules, parseWelcomeBenefit, WELCOME_TIER_ID } from '../../
 import { BenefitRedemption, BenefitTier } from '../../types';
 import { Modal } from '../common/Modal';
 
-export const PersonalUnifiedView: React.FC = () => {
+interface PersonalUnifiedViewProps {
+  onOpenProfile?: () => void;
+}
+
+export const PersonalUnifiedView: React.FC<PersonalUnifiedViewProps> = ({ onOpenProfile }) => {
   const { user } = useAuth();
   const {
     students,
@@ -277,9 +281,21 @@ export const PersonalUnifiedView: React.FC = () => {
                 Olá, {user?.full_name}!
               </h1>
             </div>
-            <p className="text-xs text-gray-500 mt-0.5">
-              CREF: <strong className="text-gold-700">{user?.cref}</strong> • Garden Gold Academia
-            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-gray-500">
+              <span>
+                CREF: <strong className="text-gold-700">{user?.cref}</strong> • Garden Gold Personal
+              </span>
+              {onOpenProfile && (
+                <button
+                  type="button"
+                  onClick={onOpenProfile}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 hover:bg-gold-50 text-gray-700 hover:text-gold-800 border border-gray-200 hover:border-gold-300 text-[11px] font-bold transition cursor-pointer"
+                >
+                  <Edit2 className="w-3 h-3 text-gold-600" />
+                  <span>Meus Dados</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

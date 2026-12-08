@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   CalendarDays,
   History,
+  UserCog,
   FileSpreadsheet,
   Settings,
   HelpCircle,
@@ -31,7 +32,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const personalNav: { id: string; label: string; icon: any; badge?: string }[] = [
     { id: 'personal-current', label: 'Lista de Alunos do Mês', icon: CalendarCheck },
     { id: 'personal-schedule', label: 'Minha Agenda', icon: CalendarDays, badge: 'BÔNUS' },
-    { id: 'personal-history', label: 'Histórico de Meses', icon: History }
+    { id: 'personal-history', label: 'Histórico de Meses', icon: History },
+    { id: 'personal-profile', label: 'Meus Dados', icon: UserCog }
   ];
 
   const adminNav: { id: string; label: string; icon: any; badge?: string }[] = [

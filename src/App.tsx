@@ -7,6 +7,7 @@ import { LoginView } from './components/auth/LoginView';
 import { RegisterView } from './components/auth/RegisterView';
 import { PersonalUnifiedView } from './components/personal/PersonalUnifiedView';
 import { PersonalScheduleView } from './components/personal/PersonalScheduleView';
+import { PersonalProfileView } from './components/personal/PersonalProfileView';
 import { HistoryView } from './components/personal/HistoryView';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { PersonalTrainersList } from './components/admin/PersonalTrainersList';
@@ -53,6 +54,7 @@ const MainLayout: React.FC = () => {
       <Header
         activeTab={activeTab}
         onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
+        onOpenProfile={!isAdmin ? () => setActiveTab('personal-profile') : undefined}
       />
 
       <div className="flex-1 flex">
@@ -64,15 +66,17 @@ const MainLayout: React.FC = () => {
         />
 
         <main className="flex-1 p-2.5 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full transition-all">
-          {/* Telas do Personal Trainer (Lista do Mês + Minha Agenda Privada + Histórico) */}
+          {/* Telas do Personal Trainer (Lista do Mês + Minha Agenda Privada + Histórico + Meus Dados) */}
           {!isAdmin && (
             <>
               {activeTab === 'personal-history' ? (
                 <HistoryView />
               ) : activeTab === 'personal-schedule' ? (
                 <PersonalScheduleView />
+              ) : activeTab === 'personal-profile' ? (
+                <PersonalProfileView />
               ) : (
-                <PersonalUnifiedView />
+                <PersonalUnifiedView onOpenProfile={() => setActiveTab('personal-profile')} />
               )}
             </>
           )}
