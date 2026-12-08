@@ -30,13 +30,25 @@ async function fetchWithFallback<T>(url: string, options?: RequestInit, fallback
 
 export const api = {
   async login(cref: string, password: string): Promise<{ success: boolean; profile?: Profile; error?: string }> {
+    const normalizeCref = (s?: string | null) =>
+      (s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+
     if (isSupabaseConfigured && supabase) {
       const cleanCref = cref.trim().toUpperCase();
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('profiles')
         .select('*')
         .ilike('cref', cleanCref)
         .maybeSingle();
+
+      // Fallback para CREFs digitados com ou sem traço/barra (ex: 048459-G/MG vs 048459G/MG)
+      if (!data && !error) {
+        const targetNorm = normalizeCref(cref);
+        const { data: allProfiles } = await supabase.from('profiles').select('*');
+        if (allProfiles && targetNorm) {
+          data = allProfiles.find(p => normalizeCref(p.cref) === targetNorm) || null;
+        }
+      }
 
       if (error || !data) {
         return { success: false, error: 'CREF não encontrado no sistema.' };
@@ -63,8 +75,8 @@ export const api = {
       return { success: false, error: data.error || 'Credenciais inválidas.' };
     } catch {
       const profiles = MockStorageDatabase.getProfiles();
-      const cleanCref = cref.trim().toUpperCase();
-      const found = profiles.find(p => p.cref.toUpperCase() === cleanCref);
+      const targetNorm = normalizeCref(cref);
+      const found = profiles.find(p => normalizeCref(p.cref) === targetNorm);
       if (!found) return { success: false, error: 'CREF não encontrado no sistema.' };
       if (found.passwordHash && found.passwordHash !== password) {
         return { success: false, error: 'Senha incorreta para o CREF informado.' };
@@ -224,6 +236,182 @@ export const api = {
       return res.ok;
     } catch {
       return false;
+    }
+  },
+
+  async verifyPasswordReset(
+    cref: string,
+    contact: string
+  ): Promise<{ success: boolean; profileId?: string; firstName?: string; cref?: string; error?: string }> {
+    const normalizeCref = (s?: string | null) =>
+      (s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const digitsOnly = (s?: string | null) => (s || '').replace(/\D/g, '');
+    const normalizeEmail = (s?: string | null) => (s || '').trim().toLowerCase();
+    const normalizePhone = (s?: string | null) => {
+      const d = (s || '').replace(/\D/g, '');
+      return d.length > 11 && d.startsWith('55') ? d.slice(2) : d;
+    };
+
+    const matchIdentity = (
+      profiles: Array<{ id: string; full_name: string; cref: string; role: string; email?: string | null; phone?: string | null; is_active?: boolean }>
+    ) => {
+      const targetCrefNorm = normalizeCref(cref);
+      const targetCrefDigits = digitsOnly(cref);
+      const isEmailInput = contact.includes('@');
+      const targetEmail = normalizeEmail(contact);
+      const targetPhone = normalizePhone(contact);
+
+      const contactMatches = (p: { email?: string | null; phone?: string | null }) => {
+        if (isEmailInput) {
+          return Boolean(targetEmail && normalizeEmail(p.email) === targetEmail);
+        }
+        return Boolean(targetPhone && targetPhone.length >= 8 && normalizePhone(p.phone) === targetPhone);
+      };
+
+      let matched = profiles.find(p => normalizeCref(p.cref) === targetCrefNorm);
+      if (!matched && targetCrefDigits.length >= 5) {
+        // Permite encontrar também caso tenha cadastrado sem UF (ex: 048456 vs 048456-G/MG) desde que o contato confira
+        matched = profiles.find(p => digitsOnly(p.cref) === targetCrefDigits && contactMatches(p));
+      }
+
+      if (!matched) {
+        return { success: false, error: 'CREF não encontrado no sistema. Confira o número digitado.' };
+      }
+      if (matched.role === 'admin') {
+        return { success: false, error: 'Contas administrativas devem ser redefinidas diretamente pela gestão.' };
+      }
+      if (matched.is_active === false) {
+        return { success: false, error: 'Este acesso está inativo na academia.' };
+      }
+      if (!contactMatches(matched)) {
+        return {
+          success: false,
+          error: isEmailInput
+            ? 'O e-mail informado não confere com o cadastrado para este CREF. Tente informar seu WhatsApp/telefone cadastrado ou peça suporte à recepção.'
+            : 'O telefone/WhatsApp informado não confere com o cadastrado para este CREF. Tente informar seu e-mail cadastrado ou peça suporte à recepção.'
+        };
+      }
+
+      return {
+        success: true,
+        profileId: matched.id,
+        firstName: matched.full_name.split(' ')[0],
+        cref: matched.cref
+      };
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      const { data: profiles, error } = await supabase
+        .from('profiles')
+        .select('id, full_name, cref, role, email, phone, is_active');
+
+      if (error || !profiles) {
+        return { success: false, error: 'Erro ao consultar dados no servidor. Tente novamente.' };
+      }
+      return matchIdentity(profiles);
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/auth/verify-reset`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cref, contact })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) return data;
+      return { success: false, error: data.error || 'Dados não conferem.' };
+    } catch {
+      return matchIdentity(MockStorageDatabase.getProfiles());
+    }
+  },
+
+  async resetPasswordWithVerification(
+    cref: string,
+    contact: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string }> {
+    if (!newPassword || newPassword.length < 6) {
+      return { success: false, error: 'A nova senha deve conter no mínimo 6 caracteres.' };
+    }
+
+    const verification = await this.verifyPasswordReset(cref, contact);
+    if (!verification.success || !verification.profileId) {
+      return { success: false, error: verification.error || 'Não foi possível validar seus dados.' };
+    }
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          password_hash: newPassword,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', verification.profileId);
+
+      if (error) {
+        return { success: false, error: 'Erro ao salvar a nova senha no banco de dados.' };
+      }
+      return { success: true };
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cref, contact, new_password: newPassword })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) return { success: true };
+      return { success: false, error: data.error || 'Erro ao redefinir senha.' };
+    } catch {
+      const profiles = MockStorageDatabase.getProfiles();
+      const updated = profiles.map(p =>
+        p.id === verification.profileId
+          ? { ...p, passwordHash: newPassword, updated_at: new Date().toISOString() }
+          : p
+      );
+      MockStorageDatabase.saveProfiles(updated);
+      return { success: true };
+    }
+  },
+
+  async adminResetPersonalPassword(personalId: string, newPassword: string): Promise<{ success: boolean; error?: string }> {
+    if (!newPassword || newPassword.length < 6) {
+      return { success: false, error: 'A nova senha deve ter pelo menos 6 caracteres.' };
+    }
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          password_hash: newPassword,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', personalId);
+
+      if (error) {
+        return { success: false, error: 'Erro ao atualizar senha no Supabase.' };
+      }
+      return { success: true };
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/profiles/${personalId}/password`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: newPassword })
+      });
+      const data = await res.json();
+      return res.ok && data.success
+        ? { success: true }
+        : { success: false, error: data.error || 'Erro ao redefinir senha.' };
+    } catch {
+      const profiles = MockStorageDatabase.getProfiles();
+      const updated = profiles.map(p =>
+        p.id === personalId ? { ...p, passwordHash: newPassword, updated_at: new Date().toISOString() } : p
+      );
+      MockStorageDatabase.saveProfiles(updated);
+      return { success: true };
     }
   },
 

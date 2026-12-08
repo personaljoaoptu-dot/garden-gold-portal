@@ -182,8 +182,14 @@ app.post('/api/auth/login', (req, res) => {
     return res.status(400).json({ success: false, error: 'CREF e senha são obrigatórios.' });
   }
 
+  const normalizeCref = (s) => (s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   const cleanCref = cref.trim().toUpperCase();
-  const user = db.prepare('SELECT * FROM profiles WHERE UPPER(cref) = ?').get(cleanCref);
+  let user = db.prepare('SELECT * FROM profiles WHERE UPPER(cref) = ?').get(cleanCref);
+  if (!user) {
+    const targetNorm = normalizeCref(cref);
+    const all = db.prepare('SELECT * FROM profiles').all();
+    user = all.find(p => normalizeCref(p.cref) === targetNorm);
+  }
 
   if (!user) {
     return res.status(401).json({ success: false, error: 'CREF não encontrado no sistema da academia.' });
@@ -200,6 +206,62 @@ app.post('/api/auth/login', (req, res) => {
   const { password_hash, ...profileSafe } = user;
   profileSafe.is_active = Boolean(profileSafe.is_active);
   res.json({ success: true, profile: profileSafe });
+});
+
+function findProfileForReset(cref, contact) {
+  const normalizeCref = (s) => (s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const digitsOnly = (s) => (s || '').replace(/\D/g, '');
+  const normalizeEmail = (s) => (s || '').trim().toLowerCase();
+  const normalizePhone = (s) => {
+    const d = (s || '').replace(/\D/g, '');
+    return d.length > 11 && d.startsWith('55') ? d.slice(2) : d;
+  };
+
+  const all = db.prepare('SELECT id, full_name, cref, role, email, phone, is_active FROM profiles').all();
+  const targetCrefNorm = normalizeCref(cref);
+  const targetCrefDigits = digitsOnly(cref);
+  const isEmailInput = String(contact || '').includes('@');
+  const targetEmail = normalizeEmail(contact);
+  const targetPhone = normalizePhone(contact);
+
+  const contactMatches = (p) => {
+    if (isEmailInput) return Boolean(targetEmail && normalizeEmail(p.email) === targetEmail);
+    return Boolean(targetPhone && targetPhone.length >= 8 && normalizePhone(p.phone) === targetPhone);
+  };
+
+  let matched = all.find(p => normalizeCref(p.cref) === targetCrefNorm);
+  if (!matched && targetCrefDigits.length >= 5) {
+    matched = all.find(p => digitsOnly(p.cref) === targetCrefDigits && contactMatches(p));
+  }
+  if (!matched) return { error: 'CREF não encontrado no sistema.', status: 404 };
+  if (matched.role === 'admin') return { error: 'Contas administrativas devem ser redefinidas pela gestão.', status: 403 };
+  if (!matched.is_active) return { error: 'Este acesso está inativo na academia.', status: 403 };
+  if (!contactMatches(matched)) return { error: 'E-mail ou telefone não confere com o cadastrado para este CREF.', status: 400 };
+  return { matched };
+}
+
+app.post('/api/auth/verify-reset', (req, res) => {
+  const { cref, contact } = req.body;
+  const result = findProfileForReset(cref, contact);
+  if (result.error) return res.status(result.status).json({ success: false, error: result.error });
+  return res.json({
+    success: true,
+    profileId: result.matched.id,
+    firstName: result.matched.full_name.split(' ')[0],
+    cref: result.matched.cref
+  });
+});
+
+app.post('/api/auth/reset-password', (req, res) => {
+  const { cref, contact, new_password } = req.body;
+  if (!new_password || String(new_password).length < 6) {
+    return res.status(400).json({ success: false, error: 'A nova senha deve conter no mínimo 6 caracteres.' });
+  }
+  const result = findProfileForReset(cref, contact);
+  if (result.error) return res.status(result.status).json({ success: false, error: result.error });
+  db.prepare('UPDATE profiles SET password_hash = ?, updated_at = ? WHERE id = ?')
+    .run(String(new_password), new Date().toISOString(), result.matched.id);
+  return res.json({ success: true });
 });
 
 // Cadastro de Personal
@@ -301,6 +363,18 @@ app.put('/api/profiles/:id', (req, res) => {
     WHERE id = ?
   `).run(phone !== undefined ? phone : null, email !== undefined ? email : null, now, id);
 
+  res.json({ success: true });
+});
+
+// Redefinir senha pelo administrador
+app.put('/api/profiles/:id/password', (req, res) => {
+  const { id } = req.params;
+  const { password } = req.body;
+  if (!password || String(password).length < 6) {
+    return res.status(400).json({ success: false, error: 'A senha deve ter no mínimo 6 caracteres.' });
+  }
+  db.prepare('UPDATE profiles SET password_hash = ?, updated_at = ? WHERE id = ?')
+    .run(String(password), new Date().toISOString(), id);
   res.json({ success: true });
 });
 

@@ -22,7 +22,8 @@ import {
   Search,
   Edit2,
   Gift,
-  Ticket
+  Ticket,
+  KeyRound
 } from 'lucide-react';
 
 interface PersonalDetailsModalProps {
@@ -86,6 +87,32 @@ export const PersonalDetailsModal: React.FC<PersonalDetailsModalProps> = ({
   const [editingContact, setEditingContact] = useState(false);
   const [editPhone, setEditPhone] = useState(summary.profile.phone || '');
   const [editEmail, setEditEmail] = useState(summary.profile.email || '');
+
+  // Redefinição de senha pelo administrador
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [adminNewPassword, setAdminNewPassword] = useState('123456');
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordSavedMsg, setPasswordSavedMsg] = useState<string | null>(null);
+
+  const handleAdminResetPassword = async () => {
+    if (!adminNewPassword.trim() || adminNewPassword.trim().length < 6) {
+      alert('A nova senha deve conter no mínimo 6 caracteres.');
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await api.adminResetPersonalPassword(summary.profile.id, adminNewPassword.trim());
+      if (res.success) {
+        setResettingPassword(false);
+        setPasswordSavedMsg(`Senha redefinida para "${adminNewPassword.trim()}" com sucesso!`);
+        setTimeout(() => setPasswordSavedMsg(null), 5000);
+      } else {
+        alert(res.error || 'Erro ao redefinir senha.');
+      }
+    } finally {
+      setSavingPassword(false);
+    }
+  };
 
   const handleSaveContact = async () => {
     if (!editEmail.trim() || !editEmail.includes('@') || !editEmail.includes('.')) {
@@ -156,7 +183,55 @@ export const PersonalDetailsModal: React.FC<PersonalDetailsModalProps> = ({
           </div>
           <div>
             <span className="text-gray-400 block font-semibold">Registro CREF</span>
-            <span className="font-extrabold text-gold-700 text-sm">{summary.profile.cref}</span>
+            <span className="font-extrabold text-gold-700 text-sm block">{summary.profile.cref}</span>
+
+            {!resettingPassword ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminNewPassword('123456');
+                  setResettingPassword(true);
+                }}
+                className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-gray-600 hover:text-gold-800 bg-white border border-gray-200 hover:border-gold-300 px-2 py-1 rounded-lg transition cursor-pointer"
+              >
+                <KeyRound className="w-3 h-3 text-gold-600" />
+                <span>Redefinir Senha</span>
+              </button>
+            ) : (
+              <div className="mt-1.5 bg-white p-2 rounded-xl border border-gold-300 space-y-1.5">
+                <span className="text-[10px] text-gray-500 font-bold block">Nova Senha Provisória (mín. 6)</span>
+                <input
+                  type="text"
+                  value={adminNewPassword}
+                  onChange={e => setAdminNewPassword(e.target.value)}
+                  placeholder="Ex: 123456"
+                  className="w-full px-2 py-1 text-xs border border-gray-200 rounded-lg outline-none font-mono font-bold"
+                />
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={savingPassword}
+                    onClick={handleAdminResetPassword}
+                    className="px-2.5 py-1 rounded-lg bg-gold-600 hover:bg-gold-700 text-white font-bold text-[11px] transition cursor-pointer disabled:opacity-50"
+                  >
+                    {savingPassword ? 'Salvando...' : 'Salvar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResettingPassword(false)}
+                    className="px-2.5 py-1 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold text-[11px] transition cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {passwordSavedMsg && (
+              <p className="mt-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
+                {passwordSavedMsg}
+              </p>
+            )}
           </div>
           <div className="relative">
             <div className="flex items-center justify-between mb-0.5">
