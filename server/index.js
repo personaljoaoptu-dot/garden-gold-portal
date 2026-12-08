@@ -1,9 +1,18 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import {
+  normalizeCref as normalizeCrefUtil,
+  maskEmail,
+  isEmailSenderConfigured,
+  createChallengeToken,
+  verifyChallengeToken,
+  sendResetCodeEmail
+} from '../api/_shared/resetHelper.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -261,6 +270,86 @@ app.post('/api/auth/reset-password', (req, res) => {
   if (result.error) return res.status(result.status).json({ success: false, error: result.error });
   db.prepare('UPDATE profiles SET password_hash = ?, updated_at = ? WHERE id = ?')
     .run(String(new_password), new Date().toISOString(), result.matched.id);
+  return res.json({ success: true });
+});
+
+app.post('/api/password-reset/request', async (req, res) => {
+  const { cref } = req.body || {};
+  if (!cref || !String(cref).trim()) {
+    return res.status(400).json({ success: false, error: 'Informe o número do seu CREF.' });
+  }
+  if (!isEmailSenderConfigured()) {
+    return res.status(503).json({
+      success: false,
+      errorCode: 'EMAIL_NOT_CONFIGURED',
+      error: 'O envio automático de e-mail ainda não foi ativado no servidor da academia. Solicite à recepção para redefinir sua senha em Personal Trainers → Detalhes.'
+    });
+  }
+
+  const targetNorm = normalizeCrefUtil(cref);
+  const all = db.prepare('SELECT id, full_name, cref, role, email, is_active FROM profiles').all();
+  let profile = all.find(p => normalizeCrefUtil(p.cref) === targetNorm);
+  if (!profile) {
+    const targetDigits = String(cref).replace(/\D/g, '');
+    if (targetDigits.length >= 5) {
+      const matches = all.filter(p => String(p.cref || '').replace(/\D/g, '') === targetDigits);
+      if (matches.length === 1) profile = matches[0];
+    }
+  }
+
+  if (!profile) {
+    return res.status(404).json({ success: false, error: 'CREF não encontrado no sistema. Confira o número digitado.' });
+  }
+  if (profile.role === 'admin') {
+    return res.status(403).json({ success: false, error: 'Contas administrativas devem ser redefinidas diretamente pela gestão.' });
+  }
+  if (!profile.is_active) {
+    return res.status(403).json({ success: false, error: 'Este acesso está inativo na academia.' });
+  }
+  if (!profile.email || !String(profile.email).includes('@')) {
+    return res.status(400).json({ success: false, error: 'Esta conta não possui um e-mail válido cadastrado.' });
+  }
+
+  try {
+    const code = String(crypto.randomInt(100000, 1000000));
+    const challengeToken = createChallengeToken({
+      profileId: profile.id,
+      cref: profile.cref,
+      code,
+      ttlMinutes: 15
+    });
+    await sendResetCodeEmail({
+      to: String(profile.email).trim(),
+      personalName: profile.full_name,
+      cref: profile.cref,
+      code
+    });
+    return res.json({
+      success: true,
+      challengeToken,
+      maskedEmail: maskEmail(profile.email),
+      firstName: String(profile.full_name || 'Personal').split(' ')[0]
+    });
+  } catch (err) {
+    console.error('Erro ao enviar código localmente:', err);
+    return res.status(500).json({ success: false, error: 'Erro ao enviar e-mail de verificação.' });
+  }
+});
+
+app.post('/api/password-reset/confirm', (req, res) => {
+  const { challengeToken, code, newPassword } = req.body || {};
+  if (!challengeToken || !code) {
+    return res.status(400).json({ success: false, error: 'Informe o código de 6 dígitos.' });
+  }
+  if (!newPassword || String(newPassword).length < 6) {
+    return res.status(400).json({ success: false, error: 'A nova senha deve conter no mínimo 6 caracteres.' });
+  }
+  const check = verifyChallengeToken(challengeToken, String(code).trim());
+  if (!check.valid || !check.profileId) {
+    return res.status(400).json({ success: false, error: check.error || 'Código inválido.' });
+  }
+  db.prepare('UPDATE profiles SET password_hash = ?, updated_at = ? WHERE id = ?')
+    .run(String(newPassword), new Date().toISOString(), check.profileId);
   return res.json({ success: true });
 });
 

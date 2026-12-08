@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Modal } from '../common/Modal';
 import { api } from '../../lib/api';
-import { KeyRound, CheckCircle2, AlertCircle, ShieldCheck, ArrowRight } from 'lucide-react';
+import { KeyRound, CheckCircle2, AlertCircle, Mail, ArrowRight, RotateCw } from 'lucide-react';
 
 interface ResetPasswordModalProps {
   isOpen: boolean;
@@ -9,41 +9,61 @@ interface ResetPasswordModalProps {
 }
 
 export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ isOpen, onClose }) => {
-  const [step, setStep] = useState<'verify' | 'new_password' | 'done'>('verify');
+  const [step, setStep] = useState<'request' | 'confirm' | 'done'>('request');
   const [cref, setCref] = useState('');
-  const [contact, setContact] = useState('');
-  const [verifiedName, setVerifiedName] = useState('');
+  const [challengeToken, setChallengeToken] = useState('');
+  const [maskedEmail, setMaskedEmail] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleVerifyIdentity = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown(c => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
+  const sendCode = async () => {
     setError(null);
-    if (!cref.trim() || !contact.trim()) {
-      setError('Preencha seu CREF e o e-mail ou telefone cadastrado.');
+    if (!cref.trim()) {
+      setError('Informe o número do seu CREF.');
       return;
     }
 
     setLoading(true);
     try {
-      const res = await api.verifyPasswordReset(cref, contact);
-      if (res.success) {
-        setVerifiedName(res.firstName || 'Personal');
-        setStep('new_password');
+      const res = await api.requestPasswordResetCode(cref);
+      if (res.success && res.challengeToken) {
+        setChallengeToken(res.challengeToken);
+        setMaskedEmail(res.maskedEmail || 'seu e-mail cadastrado');
+        setFirstName(res.firstName || 'Personal');
+        setResendCooldown(45);
+        setStep('confirm');
       } else {
-        setError(res.error || 'Não foi possível validar seus dados.');
+        setError(res.error || 'Não foi possível enviar o código de verificação.');
       }
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSaveNewPassword = async (e: React.FormEvent) => {
+  const handleRequestCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await sendCode();
+  };
+
+  const handleConfirmReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
+    if (code.replace(/\D/g, '').length !== 6) {
+      setError('Digite o código de 6 dígitos enviado para o seu e-mail.');
+      return;
+    }
     if (newPassword.length < 6) {
       setError('A nova senha deve ter pelo menos 6 caracteres.');
       return;
@@ -55,11 +75,11 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ isOpen, 
 
     setLoading(true);
     try {
-      const res = await api.resetPasswordWithVerification(cref, contact, newPassword);
+      const res = await api.confirmPasswordResetWithCode(challengeToken, code.replace(/\D/g, ''), newPassword);
       if (res.success) {
         setStep('done');
       } else {
-        setError(res.error || 'Erro ao salvar a nova senha.');
+        setError(res.error || 'Não foi possível validar o código.');
       }
     } finally {
       setLoading(false);
@@ -67,19 +87,22 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ isOpen, 
   };
 
   const handleClose = () => {
-    setStep('verify');
+    setStep('request');
     setCref('');
-    setContact('');
-    setVerifiedName('');
+    setChallengeToken('');
+    setMaskedEmail('');
+    setFirstName('');
+    setCode('');
     setNewPassword('');
     setConfirmPassword('');
+    setResendCooldown(0);
     setError(null);
     setLoading(false);
     onClose();
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="Redefinir Senha">
+    <Modal isOpen={isOpen} onClose={handleClose} title="Recuperação de Senha por E-mail">
       {step === 'done' ? (
         <div className="text-center py-4 space-y-3">
           <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
@@ -97,13 +120,19 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ isOpen, 
             Voltar para o Login
           </button>
         </div>
-      ) : step === 'new_password' ? (
-        <form onSubmit={handleSaveNewPassword} className="space-y-4">
-          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>
-              Olá, <strong>{verifiedName}</strong>! Dados confirmados. Crie sua nova senha abaixo:
-            </span>
+      ) : step === 'confirm' ? (
+        <form onSubmit={handleConfirmReset} className="space-y-4">
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs flex items-start gap-2.5">
+            <Mail className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">
+                Olá, {firstName}! Enviamos um código de 6 dígitos para:
+              </p>
+              <p className="font-mono font-extrabold text-emerald-800 mt-0.5">{maskedEmail}</p>
+              <p className="text-[11px] text-emerald-700 mt-1">
+                Confira sua caixa de entrada (e spam). O código vale por 15 minutos.
+              </p>
+            </div>
           </div>
 
           {error && (
@@ -112,6 +141,34 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ isOpen, 
               <span>{error}</span>
             </div>
           )}
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-bold text-gray-700">
+                Código de Verificação (6 dígitos) *
+              </label>
+              <button
+                type="button"
+                disabled={resendCooldown > 0 || loading}
+                onClick={sendCode}
+                className="text-[11px] font-bold text-gold-700 hover:text-gold-900 disabled:text-gray-400 inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <RotateCw className="w-3 h-3" />
+                <span>{resendCooldown > 0 ? `Reenviar em ${resendCooldown}s` : 'Reenviar código'}</span>
+              </button>
+            </div>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              placeholder="000000"
+              value={code}
+              onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-center font-mono font-black text-lg tracking-[0.35em] focus:ring-2 focus:ring-gold-500 outline-none"
+              autoFocus
+              required
+            />
+          </div>
 
           <div>
             <label className="block text-xs font-bold text-gray-700 mb-1">
@@ -123,7 +180,6 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ isOpen, 
               value={newPassword}
               onChange={e => setNewPassword(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:ring-2 focus:ring-gold-500 outline-none"
-              autoFocus
               required
             />
           </div>
@@ -146,12 +202,13 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ isOpen, 
             <button
               type="button"
               onClick={() => {
-                setStep('verify');
+                setStep('request');
+                setCode('');
                 setError(null);
               }}
               className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 cursor-pointer"
             >
-              Voltar
+              Trocar CREF
             </button>
             <button
               type="submit"
@@ -159,14 +216,14 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ isOpen, 
               className="px-5 py-2 rounded-xl gold-gradient text-garden-black text-xs font-extrabold shadow-xs hover:brightness-105 cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
             >
               <KeyRound className="w-3.5 h-3.5" />
-              <span>{loading ? 'Salvando...' : 'Salvar Nova Senha'}</span>
+              <span>{loading ? 'Validando...' : 'Confirmar Nova Senha'}</span>
             </button>
           </div>
         </form>
       ) : (
-        <form onSubmit={handleVerifyIdentity} className="space-y-4">
+        <form onSubmit={handleRequestCode} className="space-y-4">
           <p className="text-xs text-gray-600 leading-relaxed">
-            Para criar uma nova senha na hora, informe seu <strong>CREF</strong> e o <strong>e-mail ou WhatsApp</strong> cadastrado na sua conta.
+            Informe seu <strong>CREF</strong> cadastrado. Enviaremos um <strong>código de verificação de 6 dígitos</strong> diretamente para o seu e-mail cadastrado.
           </p>
 
           {error && (
@@ -184,20 +241,7 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ isOpen, 
               value={cref}
               onChange={e => setCref(e.target.value.toUpperCase())}
               className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:ring-2 focus:ring-gold-500 outline-none"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">
-              E-mail ou WhatsApp cadastrado *
-            </label>
-            <input
-              type="text"
-              placeholder="Ex: seuemail@exemplo.com ou (38) 99999-0000"
-              value={contact}
-              onChange={e => setContact(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:ring-2 focus:ring-gold-500 outline-none"
+              autoFocus
               required
             />
           </div>
@@ -215,7 +259,8 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ isOpen, 
               disabled={loading}
               className="px-5 py-2 rounded-xl gold-gradient text-garden-black text-xs font-extrabold shadow-xs hover:brightness-105 cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
             >
-              <span>{loading ? 'Verificando...' : 'Continuar'}</span>
+              <Mail className="w-3.5 h-3.5" />
+              <span>{loading ? 'Enviando código...' : 'Enviar Código no E-mail'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

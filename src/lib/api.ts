@@ -239,6 +239,75 @@ export const api = {
     }
   },
 
+  async requestPasswordResetCode(
+    cref: string
+  ): Promise<{
+    success: boolean;
+    challengeToken?: string;
+    maskedEmail?: string;
+    firstName?: string;
+    errorCode?: string;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${API_BASE}/password-reset/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cref: cref.trim() })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        return {
+          success: true,
+          challengeToken: data.challengeToken,
+          maskedEmail: data.maskedEmail,
+          firstName: data.firstName
+        };
+      }
+      return {
+        success: false,
+        errorCode: data.errorCode,
+        error: data.error || 'Não foi possível enviar o código de verificação por e-mail.'
+      };
+    } catch {
+      return {
+        success: false,
+        error: 'Sem conexão com o servidor de envio de e-mail. Tente novamente ou peça suporte à recepção.'
+      };
+    }
+  },
+
+  async confirmPasswordResetWithCode(
+    challengeToken: string,
+    code: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE}/password-reset/confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeToken,
+          code: code.trim(),
+          newPassword
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        return { success: true };
+      }
+      return {
+        success: false,
+        error: data.error || 'Código inválido ou expirado.'
+      };
+    } catch {
+      return {
+        success: false,
+        error: 'Erro de comunicação ao confirmar o código. Tente novamente.'
+      };
+    }
+  },
+
   async verifyPasswordReset(
     cref: string,
     contact: string
