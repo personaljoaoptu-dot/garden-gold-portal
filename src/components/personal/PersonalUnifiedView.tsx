@@ -80,16 +80,32 @@ export const PersonalUnifiedView: React.FC<PersonalUnifiedViewProps> = ({ onOpen
       is_recurrent: false
     };
 
-    redeemBenefit(welcomeTier, settings.active_competence).then(res => {
-      if (res.success && res.redemption) {
-        confetti({
-          particleCount: 70,
-          spread: 65,
-          origin: { y: 0.6 }
-        });
-      }
-    });
+    redeemBenefit(welcomeTier, settings.active_competence);
   }, [loading, user?.id, user?.role, settings.updated_at, welcomeBenefit.enabled, welcomeVoucher, welcomeStockCount]);
+
+  // Dispara confetes no primeiro acesso do dispositivo enquanto o voucher de boas-vindas estiver pendente
+  useEffect(() => {
+    if (loading || !user || user.role !== 'personal') return;
+    if (!welcomeVoucher || welcomeVoucher.status !== 'pending') return;
+
+    const celebratedKey = `gg_welcome_celebrated_${welcomeVoucher.id}`;
+    try {
+      if (localStorage.getItem(celebratedKey)) return;
+      localStorage.setItem(celebratedKey, '1');
+    } catch {
+      // ignora restrição de armazenamento
+    }
+
+    const timer = setTimeout(() => {
+      confetti({
+        particleCount: 90,
+        spread: 75,
+        origin: { y: 0.6 }
+      });
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [loading, user?.id, user?.role, welcomeVoucher?.id, welcomeVoucher?.status]);
   const activeStudentCount = isConfirmed
     ? (currentRegistration?.student_count || students.length)
     : students.length;
