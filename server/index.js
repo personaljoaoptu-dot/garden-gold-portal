@@ -581,11 +581,25 @@ app.post('/api/personals/:personalId/verify_all_students', (req, res) => {
   res.json({ success: true });
 });
 
+function validateStudentPhone(phone) {
+  const trimmed = typeof phone === 'string' ? phone.trim() : '';
+  const digits = trimmed.replace(/\D/g, '');
+  if (!trimmed || digits.length < 10) {
+    return null;
+  }
+  return trimmed;
+}
+
 // Adicionar Aluno
 app.post('/api/students', (req, res) => {
   const { personal_id, full_name, phone, notes } = req.body;
-  if (!personal_id || !full_name) {
+  if (!personal_id || !full_name || !full_name.trim()) {
     return res.status(400).json({ success: false, error: 'personal_id e full_name são obrigatórios.' });
+  }
+
+  const validPhone = validateStudentPhone(phone);
+  if (!validPhone) {
+    return res.status(400).json({ success: false, error: 'O telefone do aluno com DDD (mínimo 10 dígitos) é obrigatório.' });
   }
 
   const id = `std-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
@@ -596,13 +610,13 @@ app.post('/api/students', (req, res) => {
     VALUES (?, ?, ?, ?, ?, 1, ?, ?)
   `);
 
-  insert.run(id, personal_id, full_name.trim(), phone || null, notes || null, now, now);
+  insert.run(id, personal_id, full_name.trim(), validPhone, notes || null, now, now);
 
   const student = {
     id,
     personal_id,
     full_name: full_name.trim(),
-    phone: phone || null,
+    phone: validPhone,
     notes: notes || null,
     is_active: true,
     created_at: now,
@@ -616,12 +630,20 @@ app.post('/api/students', (req, res) => {
 app.put('/api/students/:id', (req, res) => {
   const { id } = req.params;
   const { full_name, phone, notes } = req.body;
+  if (!full_name || !full_name.trim()) {
+    return res.status(400).json({ success: false, error: 'O nome completo do aluno é obrigatório.' });
+  }
+
+  const validPhone = validateStudentPhone(phone);
+  if (!validPhone) {
+    return res.status(400).json({ success: false, error: 'O telefone do aluno com DDD (mínimo 10 dígitos) é obrigatório.' });
+  }
 
   const update = db.prepare(`
     UPDATE students SET full_name = ?, phone = ?, notes = ?, updated_at = ? WHERE id = ?
   `);
 
-  update.run(full_name.trim(), phone || null, notes || null, new Date().toISOString(), id);
+  update.run(full_name.trim(), validPhone, notes || null, new Date().toISOString(), id);
   res.json({ success: true });
 });
 

@@ -651,13 +651,22 @@ export const api = {
   },
 
   async addStudent(personalId: string, fullName: string, phone?: string, notes?: string): Promise<{ success: boolean; student?: Student; error?: string }> {
+    const trimmedPhone = phone?.trim() || '';
+    const phoneDigits = trimmedPhone.replace(/\D/g, '');
+    if (!trimmedPhone) {
+      return { success: false, error: 'O telefone do aluno é obrigatório.' };
+    }
+    if (phoneDigits.length < 10) {
+      return { success: false, error: 'Informe um telefone válido com DDD para o aluno (mínimo 10 dígitos).' };
+    }
+
     if (isSupabaseConfigured && supabase) {
       const id = `std-${Date.now()}`;
       const newStudent = {
         id,
         personal_id: personalId,
         full_name: fullName.trim(),
-        phone: phone?.trim() || null,
+        phone: trimmedPhone,
         notes: notes?.trim() || null,
         is_verified: false,
         is_active: true

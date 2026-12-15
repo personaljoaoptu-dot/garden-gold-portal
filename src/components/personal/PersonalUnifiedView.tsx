@@ -167,7 +167,16 @@ export const PersonalUnifiedView: React.FC<PersonalUnifiedViewProps> = ({ onOpen
 
   const handleSaveEdit = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!editName.trim()) return;
+    setErrorMessage(null);
+    if (!editName.trim()) {
+      setErrorMessage('Informe o nome completo do aluno.');
+      return;
+    }
+    const phoneDigits = editPhone.replace(/\D/g, '');
+    if (!editPhone.trim() || phoneDigits.length < 10) {
+      setErrorMessage('Informe o telefone/WhatsApp do aluno com DDD (mínimo 10 dígitos).');
+      return;
+    }
     await updateStudent(id, editName.trim(), editPhone.trim());
     setEditingId(null);
   };
@@ -201,6 +210,12 @@ export const PersonalUnifiedView: React.FC<PersonalUnifiedViewProps> = ({ onOpen
     e.preventDefault();
     setErrorMessage(null);
     if (!newName.trim() || addingStudent) return;
+
+    const phoneDigits = newPhone.replace(/\D/g, '');
+    if (!newPhone.trim() || phoneDigits.length < 10) {
+      setErrorMessage('Informe o telefone/WhatsApp do aluno com DDD (mínimo 10 dígitos).');
+      return;
+    }
 
     setAddingStudent(true);
     try {
@@ -732,10 +747,11 @@ export const PersonalUnifiedView: React.FC<PersonalUnifiedViewProps> = ({ onOpen
           />
           <input
             type="tel"
-            placeholder="Telefone (opcional)"
+            placeholder="Telefone / WhatsApp com DDD *"
             value={newPhone}
             onChange={e => setNewPhone(e.target.value)}
-            className="w-full sm:w-44 px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-gold-500 font-medium"
+            className="w-full sm:w-52 px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-gold-500 font-medium"
+            required
           />
           <button
             type="submit"
@@ -826,9 +842,10 @@ export const PersonalUnifiedView: React.FC<PersonalUnifiedViewProps> = ({ onOpen
                           type="tel"
                           value={editPhone}
                           onChange={e => setEditPhone(e.target.value)}
-                          placeholder="Telefone (opcional)"
+                          placeholder="Telefone com DDD *"
                           onClick={e => e.stopPropagation()}
-                          className="w-full sm:w-36 px-3 py-1.5 rounded-lg border border-gold-400 bg-white text-xs sm:text-sm outline-none focus:ring-2 focus:ring-gold-500"
+                          className="w-full sm:w-40 px-3 py-1.5 rounded-lg border border-gold-400 bg-white text-xs sm:text-sm outline-none focus:ring-2 focus:ring-gold-500"
+                          required
                         />
                         <div className="flex items-center gap-1">
                           <button
