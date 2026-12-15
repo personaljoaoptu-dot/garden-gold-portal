@@ -23,7 +23,7 @@ export default async function handler(req, res) {
       success: false,
       errorCode: 'EMAIL_NOT_CONFIGURED',
       error:
-        'O envio automático de e-mail ainda não foi ativado no servidor da academia. Solicite à recepção para redefinir sua senha em Personal Trainers → Detalhes.'
+        'O envio automático de e-mail ainda não foi ativado no servidor da academia. Solicite à coordenação para redefinir sua senha.'
     });
   }
 
@@ -78,7 +78,7 @@ export default async function handler(req, res) {
     if (!profile.email || !String(profile.email).includes('@')) {
       return res.status(400).json({
         success: false,
-        error: 'Esta conta não possui um e-mail válido cadastrado. Solicite à recepção para atualizar seu e-mail ou redefinir sua senha.'
+        error: 'Esta conta não possui um e-mail válido cadastrado. Solicite à coordenação para atualizar seu e-mail ou redefinir sua senha.'
       });
     }
 
@@ -107,7 +107,7 @@ export default async function handler(req, res) {
     console.error('Erro ao enviar código de recuperação:', err);
     return res.status(500).json({
       success: false,
-      error: 'Não foi possível enviar o e-mail de verificação agora. Tente novamente ou peça suporte na recepção.'
+      error: 'Não foi possível enviar o e-mail de verificação agora. Tente novamente ou peça suporte à coordenação.'
     });
   }
 }

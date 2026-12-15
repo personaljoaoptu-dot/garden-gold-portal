@@ -424,7 +424,7 @@ export const api = {
     } catch {
       return {
         success: false,
-        error: 'Sem conexão com o servidor de envio de e-mail. Tente novamente ou peça suporte à recepção.'
+        error: 'Sem conexão com o servidor de envio de e-mail. Tente novamente ou peça suporte à coordenação.'
       };
     }
   },
@@ -508,8 +508,8 @@ export const api = {
         return {
           success: false,
           error: isEmailInput
-            ? 'O e-mail informado não confere com o cadastrado para este CREF. Tente informar seu WhatsApp/telefone cadastrado ou peça suporte à recepção.'
-            : 'O telefone/WhatsApp informado não confere com o cadastrado para este CREF. Tente informar seu e-mail cadastrado ou peça suporte à recepção.'
+            ? 'O e-mail informado não confere com o cadastrado para este CREF. Tente informar seu WhatsApp/telefone cadastrado ou peça suporte à coordenação.'
+            : 'O telefone/WhatsApp informado não confere com o cadastrado para este CREF. Tente informar seu e-mail cadastrado ou peça suporte à coordenação.'
         };
       }
 

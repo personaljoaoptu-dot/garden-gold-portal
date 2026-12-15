@@ -133,7 +133,7 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ isOpen, 
                 Confira sua caixa de entrada (e spam). O código vale por 15 minutos.
               </p>
               <p className="text-[11px] text-emerald-800/90 mt-1">
-                Se esse e-mail estiver errado ou desatualizado, peça à recepção para corrigir ou redefinir sua senha.
+                Se esse e-mail estiver errado ou desatualizado, peça à coordenação para corrigir ou redefinir sua senha.
               </p>
             </div>
           </div>

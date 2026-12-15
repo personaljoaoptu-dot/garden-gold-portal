@@ -282,7 +282,7 @@ app.post('/api/password-reset/request', async (req, res) => {
     return res.status(503).json({
       success: false,
       errorCode: 'EMAIL_NOT_CONFIGURED',
-      error: 'O envio automático de e-mail ainda não foi ativado no servidor da academia. Solicite à recepção para redefinir sua senha em Personal Trainers → Detalhes.'
+      error: 'O envio automático de e-mail ainda não foi ativado no servidor da academia. Solicite à coordenação para redefinir sua senha.'
     });
   }
 
