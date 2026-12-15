@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
+import { validateEmailWithTypoCheck } from '../../utils/validationUtils';
 import {
   User,
   Mail,
@@ -47,8 +48,9 @@ export const PersonalProfileView: React.FC = () => {
       setErrorMsg('Informe seu nome completo.');
       return;
     }
-    if (!email.trim() || !email.includes('@') || !email.includes('.')) {
-      setErrorMsg('Informe um endereço de e-mail válido (ex: seuemail@exemplo.com).');
+    const emailCheck = validateEmailWithTypoCheck(email);
+    if (!emailCheck.valid) {
+      setErrorMsg(emailCheck.error || 'Informe um endereço de e-mail válido.');
       return;
     }
     if (!phone.trim() || phone.replace(/\D/g, '').length < 10) {
@@ -75,7 +77,7 @@ export const PersonalProfileView: React.FC = () => {
     try {
       const res = await saveOwnProfile({
         full_name: fullName.trim(),
-        email: email.trim().toLowerCase(),
+        email: emailCheck.clean,
         phone: phone.trim(),
         ...(showPasswordFields && newPassword
           ? { current_password: currentPassword, new_password: newPassword }

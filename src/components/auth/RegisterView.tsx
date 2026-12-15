@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { validateEmailWithTypoCheck, sanitizeCrefInput } from '../../utils/validationUtils';
 import { Dumbbell, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface RegisterViewProps {
@@ -26,16 +27,14 @@ export const RegisterView: React.FC<RegisterViewProps> = ({ onBackToLogin }) => 
       setError('Informe seu nome completo.');
       return;
     }
-    if (!cref.trim()) {
-      setError('Informe o número do seu CREF.');
+    const cleanCref = sanitizeCrefInput(cref);
+    if (!cleanCref) {
+      setError('Informe apenas o número do seu CREF.');
       return;
     }
-    if (!email.trim()) {
-      setError('O e-mail é obrigatório para notificações e avisos da academia.');
-      return;
-    }
-    if (!email.includes('@') || !email.includes('.')) {
-      setError('Informe um endereço de e-mail válido (ex: seuemail@exemplo.com).');
+    const emailCheck = validateEmailWithTypoCheck(email);
+    if (!emailCheck.valid) {
+      setError(emailCheck.error || 'Informe um endereço de e-mail válido.');
       return;
     }
     if (!phone.trim()) {
@@ -56,7 +55,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({ onBackToLogin }) => 
     }
 
     setSubmitting(true);
-    const res = await register(fullName, cref, password, phone, email);
+    const res = await register(fullName, cleanCref, password, phone, emailCheck.clean);
     setSubmitting(false);
 
     if (!res.success) {

@@ -5,6 +5,7 @@ import { PersonalTrainerSummary } from '../../types';
 import { formatCompetenceLabel, formatDateTime } from '../../utils/dateUtils';
 import { formatWhatsAppReminder, openWhatsAppUrl } from '../../utils/whatsappUtils';
 import { formatEmailReminder, openEmailClient } from '../../utils/emailUtils';
+import { validateEmailWithTypoCheck, sanitizeCrefInput } from '../../utils/validationUtils';
 import { Badge } from '../common/Badge';
 import { PersonalDetailsModal } from './PersonalDetailsModal';
 import { Search, Eye, Users, MessageCircle, Mail, UserPlus, AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -80,12 +81,14 @@ export const PersonalTrainersList: React.FC<PersonalTrainersListProps> = ({
       setRegisterError('Informe o nome completo do personal.');
       return;
     }
-    if (!newCref.trim()) {
-      setRegisterError('Informe o registro CREF.');
+    const cleanCref = sanitizeCrefInput(newCref);
+    if (!cleanCref) {
+      setRegisterError('Informe apenas o número do registro CREF.');
       return;
     }
-    if (!newEmail.trim() || !newEmail.includes('@') || !newEmail.includes('.')) {
-      setRegisterError('O e-mail é obrigatório e deve ser válido (ex: personal@exemplo.com).');
+    const emailCheck = validateEmailWithTypoCheck(newEmail);
+    if (!emailCheck.valid) {
+      setRegisterError(emailCheck.error || 'O e-mail é obrigatório e deve ser válido.');
       return;
     }
     const cleanDigits = newPhone.replace(/\D/g, '');
@@ -101,10 +104,10 @@ export const PersonalTrainersList: React.FC<PersonalTrainersListProps> = ({
     setIsRegistering(true);
     const res = await api.register(
       newFullName.trim(),
-      newCref.trim().toUpperCase(),
+      cleanCref,
       newPassword,
       newPhone.trim(),
-      newEmail.trim().toLowerCase()
+      emailCheck.clean
     );
     setIsRegistering(false);
 

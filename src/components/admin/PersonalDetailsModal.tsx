@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { formatCompetenceLabel, formatDateTime } from '../../utils/dateUtils';
 import { formatWhatsAppReminder, openWhatsAppUrl } from '../../utils/whatsappUtils';
 import { formatEmailReminder, openEmailClient } from '../../utils/emailUtils';
+import { validateEmailWithTypoCheck } from '../../utils/validationUtils';
 import { Modal } from '../common/Modal';
 import { Badge } from '../common/Badge';
 import {
@@ -115,8 +116,9 @@ export const PersonalDetailsModal: React.FC<PersonalDetailsModalProps> = ({
   };
 
   const handleSaveContact = async () => {
-    if (!editEmail.trim() || !editEmail.includes('@') || !editEmail.includes('.')) {
-      alert('O e-mail é obrigatório e deve ser válido (ex: personal@exemplo.com).');
+    const emailCheck = validateEmailWithTypoCheck(editEmail);
+    if (!emailCheck.valid) {
+      alert(emailCheck.error || 'O e-mail é obrigatório e deve ser válido.');
       return;
     }
     const cleanDigits = editPhone.replace(/\D/g, '');
@@ -126,10 +128,10 @@ export const PersonalDetailsModal: React.FC<PersonalDetailsModalProps> = ({
     }
     await updatePersonalProfile(summary.profile.id, {
       phone: editPhone.trim(),
-      email: editEmail.trim().toLowerCase()
+      email: emailCheck.clean
     });
     summary.profile.phone = editPhone.trim();
-    summary.profile.email = editEmail.trim().toLowerCase();
+    summary.profile.email = emailCheck.clean;
     setEditingContact(false);
   };
 

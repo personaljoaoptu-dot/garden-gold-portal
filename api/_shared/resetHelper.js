@@ -17,7 +17,10 @@ export function getSupabaseClient() {
 }
 
 export function normalizeCref(s) {
-  return String(s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  return String(s || '')
+    .replace(/^\s*CREF[\s:\-]*/i, '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase();
 }
 
 export function maskEmail(email) {

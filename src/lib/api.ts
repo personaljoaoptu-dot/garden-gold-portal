@@ -31,7 +31,7 @@ async function fetchWithFallback<T>(url: string, options?: RequestInit, fallback
 export const api = {
   async login(cref: string, password: string): Promise<{ success: boolean; profile?: Profile; error?: string }> {
     const normalizeCref = (s?: string | null) =>
-      (s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+      (s || '').replace(/^\s*CREF[\s:\-]*/i, '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 
     if (isSupabaseConfigured && supabase) {
       const cleanCref = cref.trim().toUpperCase();
@@ -41,12 +41,17 @@ export const api = {
         .ilike('cref', cleanCref)
         .maybeSingle();
 
-      // Fallback para CREFs digitados com ou sem traço/barra (ex: 048459-G/MG vs 048459G/MG)
+      // Fallback para CREFs digitados com/sem traço, barra, prefixo "CREF " ou apenas dígitos únicos
       if (!data && !error) {
         const targetNorm = normalizeCref(cref);
+        const targetDigits = cleanCref.replace(/\D/g, '');
         const { data: allProfiles } = await supabase.from('profiles').select('*');
         if (allProfiles && targetNorm) {
           data = allProfiles.find(p => normalizeCref(p.cref) === targetNorm) || null;
+          if (!data && targetDigits.length >= 5) {
+            const matches = allProfiles.filter(p => String(p.cref || '').replace(/\D/g, '') === targetDigits);
+            if (matches.length === 1) data = matches[0];
+          }
         }
       }
 
@@ -89,7 +94,7 @@ export const api = {
     const normalizeName = (s?: string | null) =>
       (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
     const normalizeCref = (s?: string | null) =>
-      (s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+      (s || '').replace(/^\s*CREF[\s:\-]*/i, '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     const normalizeEmail = (s?: string | null) =>
       (s || '').trim().toLowerCase();
     const normalizePhone = (s?: string | null) => {
@@ -460,7 +465,7 @@ export const api = {
     contact: string
   ): Promise<{ success: boolean; profileId?: string; firstName?: string; cref?: string; error?: string }> {
     const normalizeCref = (s?: string | null) =>
-      (s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+      (s || '').replace(/^\s*CREF[\s:\-]*/i, '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     const digitsOnly = (s?: string | null) => (s || '').replace(/\D/g, '');
     const normalizeEmail = (s?: string | null) => (s || '').trim().toLowerCase();
     const normalizePhone = (s?: string | null) => {
