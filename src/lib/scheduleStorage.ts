@@ -1,5 +1,4 @@
 import { ScheduleSession } from '../types';
-import { supabase, isSupabaseConfigured } from './supabase';
 
 const getStorageKey = (personalId: string) => `garden_gold_private_schedule_v1_${personalId}`;
 const getSyncedFlagKey = (personalId: string) => `garden_gold_private_schedule_synced_${personalId}`;
@@ -23,16 +22,16 @@ const writeLocal = (personalId: string, sessions: ScheduleSession[]) => {
   }
 };
 
-const insertIntoSupabaseSafe = async (sessions: ScheduleSession[]): Promise<boolean> => {
-  if (!isSupabaseConfigured || !supabase || sessions.length === 0) return false;
+const pushManyToApi = async (sessions: ScheduleSession[]): Promise<boolean> => {
+  if (sessions.length === 0) return true;
   try {
-    const { error } = await supabase.from('personal_schedules').upsert(sessions, { onConflict: 'id' });
-    if (!error) return true;
-
-    // Fallback caso a coluna opcional location ainda não exista na tabela
-    const withoutLocation = sessions.map(({ location: _loc, ...rest }) => rest);
-    const retry = await supabase.from('personal_schedules').upsert(withoutLocation, { onConflict: 'id' });
-    return !retry.error;
+    const res = await fetch('/api/schedules', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessions })
+    });
+    return res.ok;
   } catch {
     return false;
   }
@@ -46,51 +45,42 @@ export interface ScheduleLoadResult {
 /**
  * Camada de persistência EXCLUSIVA e PRIVADA da Agenda do Personal Trainer.
  * Nenhuma tela administrativa importa ou consulta este módulo.
- * Usa Supabase (tabela personal_schedules) com migração automática de dados locais
- * e espelhamento em localStorage para carregamento rápido.
+ * Comunica com /api/schedules (autenticada via sessão HttpOnly do próprio personal)
+ * com espelhamento em localStorage para carregamento rápido.
  */
 export const scheduleStorage = {
   async list(personalId: string): Promise<ScheduleLoadResult> {
     const localData = readLocal(personalId);
 
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('personal_schedules')
-          .select('*')
-          .eq('personal_id', personalId)
-          .order('start_time', { ascending: true });
+    try {
+      const res = await fetch('/api/schedules', {
+        method: 'GET',
+        credentials: 'include'
+      });
+      const data = await res.json().catch(() => ({}));
 
-        if (!error && Array.isArray(data)) {
-          const normalized = data.map((row: any) => ({
-            ...row,
-            completed_dates: Array.isArray(row.completed_dates) ? row.completed_dates : [],
-            missed_dates: Array.isArray(row.missed_dates) ? row.missed_dates : []
-          })) as ScheduleSession[];
+      if (res.ok && data.success && Array.isArray(data.sessions)) {
+        const normalized = data.sessions as ScheduleSession[];
+        const alreadySyncedBefore = localStorage.getItem(getSyncedFlagKey(personalId)) === 'true';
 
-          const alreadySyncedBefore = localStorage.getItem(getSyncedFlagKey(personalId)) === 'true';
-
-          // Se existem horários criados localmente antes da tabela existir na nuvem,
-          // migra automaticamente para o Supabase em vez de apagá-los!
-          if (!alreadySyncedBefore && localData.length > 0) {
-            const cloudIds = new Set(normalized.map(s => s.id));
-            const unsyncedLocal = localData.filter(s => !cloudIds.has(s.id));
-            if (unsyncedLocal.length > 0) {
-              await insertIntoSupabaseSafe(unsyncedLocal);
-              const merged = [...normalized, ...unsyncedLocal];
-              writeLocal(personalId, merged);
-              localStorage.setItem(getSyncedFlagKey(personalId), 'true');
-              return { sessions: merged, cloudSynced: true };
-            }
+        if (!alreadySyncedBefore && localData.length > 0) {
+          const cloudIds = new Set(normalized.map(s => s.id));
+          const unsyncedLocal = localData.filter(s => !cloudIds.has(s.id));
+          if (unsyncedLocal.length > 0) {
+            await pushManyToApi(unsyncedLocal);
+            const merged = [...normalized, ...unsyncedLocal];
+            writeLocal(personalId, merged);
+            localStorage.setItem(getSyncedFlagKey(personalId), 'true');
+            return { sessions: merged, cloudSynced: true };
           }
-
-          writeLocal(personalId, normalized);
-          localStorage.setItem(getSyncedFlagKey(personalId), 'true');
-          return { sessions: normalized, cloudSynced: true };
         }
-      } catch {
-        // Fallback silencioso para localStorage se a tabela ainda não existir no Supabase
+
+        writeLocal(personalId, normalized);
+        localStorage.setItem(getSyncedFlagKey(personalId), 'true');
+        return { sessions: normalized, cloudSynced: true };
       }
+    } catch {
+      // Fallback para cache local quando offline
     }
 
     return { sessions: localData, cloudSynced: false };
@@ -101,7 +91,7 @@ export const scheduleStorage = {
     const updated = [...current, ...sessions];
     writeLocal(personalId, updated);
 
-    const synced = await insertIntoSupabaseSafe(sessions);
+    const synced = await pushManyToApi(sessions);
     if (synced) {
       localStorage.setItem(getSyncedFlagKey(personalId), 'true');
     }
@@ -115,43 +105,16 @@ export const scheduleStorage = {
     writeLocal(personalId, updated);
 
     let synced = false;
-    if (isSupabaseConfigured && supabase) {
-      const payload = {
-        student_id: session.student_id || null,
-        student_name: session.student_name,
-        student_phone: session.student_phone || null,
-        day_of_week: session.day_of_week,
-        start_time: session.start_time,
-        duration_minutes: session.duration_minutes,
-        is_recurring: session.is_recurring,
-        specific_date: session.specific_date || null,
-        location: session.location || null,
-        notes: session.notes || null,
-        color: session.color,
-        completed_dates: session.completed_dates || [],
-        missed_dates: session.missed_dates || []
-      };
-      try {
-        const { error } = await supabase
-          .from('personal_schedules')
-          .update(payload)
-          .eq('id', session.id)
-          .eq('personal_id', personalId);
-
-        if (!error) {
-          synced = true;
-        } else {
-          const { location: _loc, ...payloadWithoutLocation } = payload;
-          const retry = await supabase
-            .from('personal_schedules')
-            .update(payloadWithoutLocation)
-            .eq('id', session.id)
-            .eq('personal_id', personalId);
-          synced = !retry.error;
-        }
-      } catch {
-        // Mantido no localStorage com segurança
-      }
+    try {
+      const res = await fetch('/api/schedules', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(session)
+      });
+      synced = res.ok;
+    } catch {
+      // Mantido no localStorage com segurança
     }
 
     return { sessions: updated, cloudSynced: synced };
@@ -163,17 +126,14 @@ export const scheduleStorage = {
     writeLocal(personalId, updated);
 
     let synced = false;
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const { error } = await supabase
-          .from('personal_schedules')
-          .delete()
-          .eq('id', sessionId)
-          .eq('personal_id', personalId);
-        synced = !error;
-      } catch {
-        // Mantido no localStorage com segurança
-      }
+    try {
+      const res = await fetch(`/api/schedules?id=${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      synced = res.ok;
+    } catch {
+      // Mantido no localStorage com segurança
     }
 
     return { sessions: updated, cloudSynced: synced };

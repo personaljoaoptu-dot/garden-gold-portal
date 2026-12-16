@@ -30,18 +30,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     async function initAuth() {
       try {
-        const saved = MockStorageDatabase.getCurrentUser();
-        if (saved) {
-          setUser(saved);
+        const res = await api.getCurrentSession();
+        if (res.success && res.profile) {
+          setUser(res.profile);
+          MockStorageDatabase.setCurrentUser(res.profile);
+        } else {
+          setUser(null);
+          MockStorageDatabase.setCurrentUser(null);
         }
       } catch (err) {
         console.error('Erro na inicialização de autenticação:', err);
+        setUser(null);
       } finally {
         setLoading(false);
       }
     }
 
     initAuth();
+
+    const handleUnauthorized = () => {
+      setUser(null);
+      MockStorageDatabase.setCurrentUser(null);
+    };
+    window.addEventListener('gg-unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('gg-unauthorized', handleUnauthorized);
   }, []);
 
   const login = async (cref: string, password: string): Promise<{ success: boolean; error?: string }> => {
@@ -85,6 +97,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    await api.logout();
     setUser(null);
     MockStorageDatabase.setCurrentUser(null);
   };

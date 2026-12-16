@@ -1,4 +1,5 @@
 import { getSupabaseClient, verifyChallengeToken } from '../_shared/resetHelper.js';
+import { hashPassword } from '../_shared/security.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -31,7 +32,7 @@ export default async function handler(req, res) {
     const { error } = await supabase
       .from('profiles')
       .update({
-        password_hash: String(newPassword),
+        password_hash: hashPassword(String(newPassword)),
         updated_at: new Date().toISOString()
       })
       .eq('id', check.profileId);

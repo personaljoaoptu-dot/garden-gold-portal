@@ -107,7 +107,8 @@ export const PersonalTrainersList: React.FC<PersonalTrainersListProps> = ({
       cleanCref,
       newPassword,
       newPhone.trim(),
-      emailCheck.clean
+      emailCheck.clean,
+      { keepSession: true }
     );
     setIsRegistering(false);
 
